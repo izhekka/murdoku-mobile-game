@@ -182,14 +182,15 @@ void main() {
       // deliberate: independent of that file, the copies also witness drift
       // in it (the golden-digest literal-copy style; update in the same
       // change as any digest re-pin). Regenerated 2026-11-27 for the
-      // issue-#93 interim configuration; again 2026-11-28 for issue #113.
+      // issue-#93 interim configuration; again 2026-11-28 for issue #113;
+      // again 2026-11-29 for issue #114 (ADR 0011 entailment skips).
       expect(
         digestOf(generateCase(difficulty: Difficulty.easy, seed: 1)),
-        '85cbc5c98ae69151',
+        '7ca3fcfd4e03c396',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.hard, seed: 112)),
-        '2421e6f10aa36ffa',
+        'ee8e9b558fdc50a1',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.standard, seed: 20261119)),
@@ -269,7 +270,7 @@ void main() {
         expect(rows[0].digest, '437bc783988f3078');
         expect(rows[1].date, '2026-11-20');
         expect(rows[1].seed, 20261120);
-        expect(rows[1].digest, 'aaf0f1e3dddd6303');
+        expect(rows[1].digest, 'a269172c7f14b4c8');
       },
     );
 
@@ -293,7 +294,7 @@ void main() {
       expect(
         formatDailyRows(rows),
         '2026-11-19 20261119 -> 437bc783988f3078\n'
-        '2026-11-20 20261120 -> aaf0f1e3dddd6303',
+        '2026-11-20 20261120 -> a269172c7f14b4c8',
       );
     });
   });
@@ -319,7 +320,7 @@ void main() {
       final result = checkGolden(path);
       expect(
         result.drifted.single,
-        'drift easy/1 live=85cbc5c98ae69151 committed=deadbeefdeadbeef',
+        'drift easy/1 live=7ca3fcfd4e03c396 committed=deadbeefdeadbeef',
       );
       expect(result.ok, isEmpty);
     });

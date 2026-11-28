@@ -57,7 +57,10 @@ const _retryBudget = 40;
 /// Re-pinned 2026-11-28 for issue #113 (object cards mean the item TYPE,
 /// same-room near, no tautology classes): stored pools regenerate on next
 /// load.
-const casePoolGeneratorTag = 3;
+/// Re-pinned 2026-11-29 for issue #114 (ADR 0011: the fill and negated
+/// top-up skip cards entailed by the guest's own cards): stored pools
+/// regenerate on next load.
+const casePoolGeneratorTag = 4;
 
 /// The per-case cap on `DirectionClue` cards of any polarity (issue 111).
 /// Only the positive side can approach it — negated directions are not
@@ -463,11 +466,11 @@ List<Clue>? _fittedClueSet(
   var picked = ensureCoverage(pruned, pool, prep.suspects);
   if (picked == null) return null;
   if (picked.length > maxClues) return null;
-  picked = _fillToMinClues(picked, pool, difficulty.minClues);
+  picked = _fillToMinClues(picked, pool, difficulty.minClues, prep.objects);
   if (picked.length < difficulty.minClues || picked.length > maxClues) {
     return null;
   }
-  _topUpNegated(picked, pool, difficulty, maxClues);
+  _topUpNegated(picked, pool, difficulty, maxClues, prep.objects);
   return picked;
 }
 
@@ -561,12 +564,115 @@ List<Clue>? ensureCoverage(
   return picked;
 }
 
+/// ADR 0011 rule 1 — room card wins: true when [candidate] is one of the
+/// room-level cards a positive own-room [InRoom] card entails (a negated
+/// [InRoom] — one guest per room — or a [BesideObject] of either polarity:
+/// the kind's instances in the guest's room are visible on the map) and
+/// [picked] already holds a positive [InRoom] for the same guest. Near, on,
+/// sole-near, row, column, victim-row and direction candidates stay — none
+/// is entailed by the room card.
+///
+/// Public seam (like [ensureCoverage] / [ensureChainSolvable]; no
+/// @visibleForTesting so this pure-Dart file stays flutter/meta-free): both
+/// selection loops use it at add time, and the CRAP gate requires every
+/// decision branch covered — skip_predicates_test.dart pins the seam
+/// directly.
+bool entailedByOwnRoomCard(Clue candidate, List<Clue> picked) =>
+    switch (candidate) {
+      InRoom(negated: true) => _holdsOwnRoomCard(picked, candidate.suspectId),
+      BesideObject() => _holdsOwnRoomCard(picked, candidate.suspectId),
+      _ => false,
+    };
+
+/// ADR 0011 rule 1, symmetric skip (the rule-2 precedent: the swap variant
+/// was rejected as extra complexity): true when [candidate] is the positive
+/// own-room [InRoom] card and the guest already holds a room-level card he
+/// would entail — a negated [InRoom] (one guest per room) or a
+/// [BesideObject] of either polarity (room contents visible on the map).
+/// Skipping it keeps exactly one room-level statement per guest, whichever
+/// side of the pair the selection picked first; without it the fill could
+/// add the room card beside a BesideObject the prune legitimately kept.
+bool entailedByRoomLevelCard(Clue candidate, List<Clue> picked) =>
+    switch (candidate) {
+      InRoom(negated: false) => picked.any(
+        (c) => _roomLevelForGuest(c, candidate.suspectId),
+      ),
+      _ => false,
+    };
+
+/// True when [c] is a room-level card of guest [suspectId] the room card
+/// entails: a negated [InRoom] or a [BesideObject] of either polarity.
+bool _roomLevelForGuest(Clue c, String suspectId) =>
+    ((c is InRoom && c.negated) || c is BesideObject) &&
+    c.suspectId == suspectId;
+
+/// True when [picked] holds a positive [InRoom] card for [suspectId].
+bool _holdsOwnRoomCard(List<Clue> picked, String suspectId) =>
+    picked.any((c) => c is InRoom && !c.negated && c.suspectId == suspectId);
+
+/// ADR 0011 rule 2 — sole wins over near: true when [candidate] is a
+/// [NearObject] or [SoleNearObject] and [picked] already holds the other
+/// near/sole card for the same (guest, KIND) pair — the sole card contains
+/// the near card. The kind of the candidate's `objectId` decides (the
+/// instance id only witnesses the statement, same reading as the emit
+/// sites); [objects] resolves ids to kinds.
+bool entailedBySoleNearCard(
+  Clue candidate,
+  List<Clue> picked,
+  List<ObjectDef> objects,
+) {
+  if (candidate is! NearObject && candidate is! SoleNearObject) return false;
+  return picked.any((c) => _sameSolePair(c, candidate, objects));
+}
+
+/// The `objectId` when [c] is a near or sole-near card, null otherwise.
+String? _nearSoleObjectId(Clue c) => switch (c) {
+  NearObject(:final objectId) => objectId,
+  SoleNearObject(:final objectId) => objectId,
+  _ => null,
+};
+
+/// True when [c] and [candidate] are the two sides of one near/sole pair:
+/// both near-or-sole, same guest, same object kind.
+bool _sameSolePair(Clue c, Clue candidate, List<ObjectDef> objects) {
+  final cId = _nearSoleObjectId(c);
+  final otherId = _nearSoleObjectId(candidate);
+  return cId != null &&
+      otherId != null &&
+      c.suspectId == candidate.suspectId &&
+      _kindOfObject(cId, objects) == _kindOfObject(otherId, objects);
+}
+
+/// The [ObjectKind] of the object id a card names.
+ObjectKind _kindOfObject(String objectId, List<ObjectDef> objects) =>
+    objects.firstWhere((o) => o.id == objectId).kind;
+
+/// ADR 0011: either skip rule fires — adding [candidate] beside the
+/// guest's own cards already in [picked] would ship an entailed pair.
+bool _entailedByPicked(
+  Clue candidate,
+  List<Clue> picked,
+  List<ObjectDef> objects,
+) =>
+    entailedByOwnRoomCard(candidate, picked) ||
+    entailedByRoomLevelCard(candidate, picked) ||
+    entailedBySoleNearCard(candidate, picked, objects);
+
 /// Tops up a sub-window pick with pool candidates, preferring clue types the
 /// case doesn't have yet so every type (e.g. the same-room item clue,
 /// UX-8/ADR 0004) can appear on cards even when it never contributes to
 /// the chain (a same-room BesideObject is logically an InRoom clue: one
-/// guest per room). Returns the same list, mutated in place.
-List<Clue> _fillToMinClues(List<Clue> picked, List<Clue> pool, int minClues) {
+/// guest per room). Issue #114 / ADR 0011: candidates entailed by the
+/// guest's own cards ([_entailedByPicked]) are skipped — both loops walk
+/// their ordered lists, a skip just moves the walk further down. Evaluated
+/// per iteration against the growing [picked]: a card added here can make
+/// later candidates redundant. Returns the same list, mutated in place.
+List<Clue> _fillToMinClues(
+  List<Clue> picked,
+  List<Clue> pool,
+  int minClues,
+  List<ObjectDef> objects,
+) {
   if (picked.length >= minClues) return picked;
   final remaining = pool.where((c) => !picked.contains(c)).toList();
   final present = picked.map((c) => c.typeName).toSet();
@@ -576,6 +682,7 @@ List<Clue> _fillToMinClues(List<Clue> picked, List<Clue> pool, int minClues) {
   ];
   for (final clue in ordered) {
     if (picked.length >= minClues) break;
+    if (_entailedByPicked(clue, picked, objects)) continue;
     picked.add(clue); // adding clues preserves chain solvability
   }
   return picked;
@@ -585,24 +692,47 @@ List<Clue> _fillToMinClues(List<Clue> picked, List<Clue> pool, int minClues) {
 /// remaining pool candidates. Additions only: pool negated entries are true
 /// of the solution, so chain solvability is preserved, and the clue window bounds
 /// how many fit (attempts above maxClues were already rejected above).
+/// Issue #114 / ADR 0011: negated candidates entailed by the guest's own
+/// cards ([_entailedByPicked]) are skipped. The top-up only ever adds
+/// negated cards, so rule 2 (a positive near/sole pair rule) cannot newly
+/// fire mid-loop; rule 1 needs a positive room card, also never added here
+/// — per-iteration evaluation keeps the rules uniform with the fill.
 void _topUpNegated(
   List<Clue> picked,
   List<Clue> pool,
   Difficulty difficulty,
   int maxClues,
+  List<ObjectDef> objects,
 ) {
   final negatedCap = difficulty.maxNegatedClues;
-  if (negatedCap > 0) {
-    // Materialized snapshot: pool entries are distinct instances, so the
-    // lazy `!picked.contains(c)` filter and this snapshot agree on every
-    // element the loop visits.
-    final left = _negatedLeft(pool, picked);
-    var negatedCount = picked.where((c) => c.negated).length;
-    for (final clue in left) {
-      if (negatedCount >= negatedCap || picked.length >= maxClues) break;
-      picked.add(clue);
-      negatedCount++;
-    }
+  if (negatedCap <= 0) return;
+  // Materialized snapshot: pool entries are distinct instances, so the
+  // lazy `!picked.contains(c)` filter and this snapshot agree on every
+  // element the loop visits.
+  _fillNegatedQuota(
+    picked,
+    _negatedLeft(pool, picked),
+    negatedCap,
+    maxClues,
+    objects,
+  );
+}
+
+/// Adds [left] to [picked] until the negated quota or the clue window
+/// caps out, skipping candidates entailed by the guest's own cards.
+void _fillNegatedQuota(
+  List<Clue> picked,
+  List<Clue> left,
+  int negatedCap,
+  int maxClues,
+  List<ObjectDef> objects,
+) {
+  var negatedCount = picked.where((c) => c.negated).length;
+  for (final clue in left) {
+    if (negatedCount >= negatedCap || picked.length >= maxClues) break;
+    if (_entailedByPicked(clue, picked, objects)) continue;
+    picked.add(clue);
+    negatedCount++;
   }
 }
 

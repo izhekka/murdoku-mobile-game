@@ -160,6 +160,51 @@ void main() {
             );
           }
         }
+        // Issue 114 / ADR 0011: no shipped card may restate what the
+        // guest's OWN cards already force. Three counters, each expected 0:
+        // negated InRoom beside an own-room card; BesideObject (either
+        // polarity) beside an own-room card; NearObject + SoleNearObject on
+        // the same (guest, kind). The room card forces the room-level
+        // statements (one guest per room, room contents visible on the
+        // map); the sole card contains the near card.
+        final roomCardGuests = {
+          for (final cl in c.clues)
+            if (cl is InRoom && !cl.negated) cl.suspectId,
+        };
+        final nearPairs = <String>{};
+        final solePairs = <String>{};
+        for (final clue in c.clues) {
+          final reason =
+              '$difficulty seed $seed ships an entailed card: '
+              '${clue.toJson()}';
+          if (clue is InRoom && clue.negated) {
+            expect(
+              roomCardGuests.contains(clue.suspectId),
+              isFalse,
+              reason: reason,
+            );
+          }
+          if (clue is BesideObject) {
+            expect(
+              roomCardGuests.contains(clue.suspectId),
+              isFalse,
+              reason: reason,
+            );
+          }
+          if (clue is NearObject && !clue.negated) {
+            nearPairs.add('${clue.suspectId}/${kindOf(c, clue.objectId)}');
+          }
+          if (clue is SoleNearObject) {
+            solePairs.add('${clue.suspectId}/${kindOf(c, clue.objectId)}');
+          }
+        }
+        expect(
+          nearPairs.intersection(solePairs),
+          isEmpty,
+          reason:
+              '$difficulty seed $seed ships near and sole-near cards for '
+              'the same (guest, kind)',
+        );
         // Issue 113 pool rules: the rebuilt pool carries no tautology or
         // dead classes, and the kind-level dedup holds.
         final pool = cluePoolFor(c);

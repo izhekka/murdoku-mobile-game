@@ -42,8 +42,12 @@ String digestCase(CaseData c) {
 /// Re-pinned 2026-11-28 for issue #111 (object-cell clue kinds join the
 /// pool, positive direction candidates capped at 2, negated directions
 /// removed): every digest regenerates.
+/// Re-pinned 2026-11-29 for issue #114 (ADR 0011: the fill and negated
+/// top-up skip cards entailed by the guest's own cards — generator tag
+/// 4): 16 of 27 digests regenerate (the attempts whose picked set never
+/// gained an entailed card keep their digest), no exhausts.
 const golden = {
-  'easy/1': '85cbc5c98ae69151',
+  'easy/1': '7ca3fcfd4e03c396',
   'easy/101': '7b55693046d3ce79',
   'easy/201': '7da72a0f432defc1',
   'easy/301': 'f862dfe9691f1f39',
@@ -52,22 +56,22 @@ const golden = {
   'easy/23': '4ea9125a7e0d7c6d',
   'easy/29': '41fc10e39cba7a99',
   'standard/1': '0875c20deb16cc86',
-  'standard/101': '8c62e3c704df5d76',
-  'standard/201': '63f4e442cba35585',
-  'standard/301': 'b09995e3abd81b78',
-  'standard/11': '951e2c4a986bc4ca',
-  'standard/211': 'eddd874754551a6f',
-  'standard/123': '9bbf7c8b54db927f',
+  'standard/101': 'd0bb4d16829acfe5',
+  'standard/201': '964f50946fb15b26',
+  'standard/301': 'b1e8c2283ca9b3dc',
+  'standard/11': '5adda96d287ee572',
+  'standard/211': 'a8a15f91261257b1',
+  'standard/123': '66a05126803b1a98',
   'standard/129': 'e0dfc6115f9b78d7',
   'standard/20261119': '437bc783988f3078',
-  'standard/20261120': 'aaf0f1e3dddd6303',
-  'hard/1': '408f3b75a61dde20',
-  'hard/101': 'cbfbbcb1eb6a0863',
-  'hard/201': '9596dc16674b8dc9',
-  'hard/301': 'f97ac77ec1754cf4',
-  'hard/401': 'f90a7547dc53ba33',
-  'hard/11': 'c187a5dbe61611b0',
-  'hard/112': '2421e6f10aa36ffa',
+  'standard/20261120': 'a269172c7f14b4c8',
+  'hard/1': 'c71399543242ab32',
+  'hard/101': '2ded228d35e4748b',
+  'hard/201': 'f1e20a94bdbdfb9e',
+  'hard/301': '6204a8c5118ada4f',
+  'hard/401': '471189b5e96e5705',
+  'hard/11': 'a71dabeeb36a71c2',
+  'hard/112': 'ee8e9b558fdc50a1',
   'hard/211': 'daad2556dd231eb7',
 };
 

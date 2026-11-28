@@ -282,12 +282,15 @@ void main() {
       // Issue #93 interim measurement: the wider take-all pool minimizes
       // later (13-16 clue sets), so fewer hard cases have room for all 3
       // negated cards before the maxClues window — measured 33/50
-      // (2026-11-27); the threshold keeps headroom while proving the cap
-      // is reached regularly.
+      // (2026-11-27). Issue #114 re-measure (2026-11-29): the ADR 0011
+      // skips leave the top-up fewer fillable negated candidates (negated
+      // cards beside a guest's own-room card no longer ship) — hard
+      // measured 19/50; the threshold keeps headroom below that while
+      // proving the cap is still reached regularly.
       if (difficulty != Difficulty.easy) {
         expect(
           atCap.length,
-          greaterThanOrEqualTo(25),
+          greaterThanOrEqualTo(15),
           reason:
               '${difficulty.name}: cap reached in only ${atCap.length}/50 cases',
         );

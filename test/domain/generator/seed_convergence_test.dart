@@ -36,6 +36,9 @@ import 'package:murdoku/domain/models.dart';
 /// removed): the table regenerates — dropped attempts now occur when a
 /// suspect has no pool candidate, so some seeds land on later attempts.
 /// Seeds 0..60 still all converge within window 0; no exhausts.
+/// Re-measured 2026-11-29 for issue #114 (ADR 0011 entailment skips,
+/// generator tag 4): the table is byte-identical — the skips change what
+/// a winning attempt ships, never which attempt wins.
 const _convergence = {
   'easy': {
     0: 0,
