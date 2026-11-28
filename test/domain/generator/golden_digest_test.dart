@@ -36,38 +36,39 @@ String digestCase(CaseData c) {
 /// four easy digests moved (easy/101, /301, /23, /29 — the chain gate
 /// picked a different clue set there); every other entry, the convergence
 /// table and all stored attempt seeds measured unchanged.
+/// Re-pinned 2026-11-28 for issue #113 (object cards mean the item
+/// TYPE, same-room near, no tautology classes — generator tag 3):
+/// every digest regenerates, no exhausts.
 /// Re-pinned 2026-11-28 for issue #111 (object-cell clue kinds join the
 /// pool, positive direction candidates capped at 2, negated directions
 /// removed): every digest regenerates.
 const golden = {
-  'easy/1': 'f5550abd10168a97',
-  'easy/101': '9b8c43ef39db5f5a',
-  'easy/201': '735ed0cdad0e2fd8',
-  'easy/301': 'b84a6b77aee34eff',
-  'easy/11': 'd7ef9a9dc8f6b6bb',
-  'easy/17': 'cde76630bfdefe61',
-  'easy/23': '4a4b3a4e86b8c632',
-  'easy/29': 'b99f75365d83c832',
-  'standard/1': 'bb533c374d6299fe',
-  'standard/101': '1388cfb88b608dca',
-  'standard/201': '77428ed5c3a002df',
-  'standard/301': '46d208ccf8b78338',
-  'standard/11': '7e4949321fea5783',
-  'standard/211': 'e4bd30788ea360dc',
-  'standard/123': '02f96a06d93421a6',
-  'standard/129': '7c593e71f186d464',
-  // 20261119/20261120 are dailySeedFor(2026-11-19) / (2026-11-20) — the UTC
-  // dates pinned in the daily-card tests (issue 49).
-  'standard/20261119': 'bdabdb853f0f917b',
-  'standard/20261120': '309d07df497a0de2',
-  'hard/1': '3ded47b6a543e9da',
-  'hard/101': '500a773c4d6ac997',
-  'hard/201': '67c1f6691c060fc6',
-  'hard/301': 'b98ff450ad8ba998',
-  'hard/401': 'a907741dfed8d1ac',
-  'hard/11': '1cdc1e5f5a66e772',
-  'hard/112': 'cd5df795cf366db3',
-  'hard/211': '306838b2a3c2c9ac',
+  'easy/1': '85cbc5c98ae69151',
+  'easy/101': '7b55693046d3ce79',
+  'easy/201': '7da72a0f432defc1',
+  'easy/301': 'f862dfe9691f1f39',
+  'easy/11': 'a50bf6d934508bb0',
+  'easy/17': 'fa3d89805cb3d924',
+  'easy/23': '4ea9125a7e0d7c6d',
+  'easy/29': '41fc10e39cba7a99',
+  'standard/1': '0875c20deb16cc86',
+  'standard/101': '8c62e3c704df5d76',
+  'standard/201': '63f4e442cba35585',
+  'standard/301': 'b09995e3abd81b78',
+  'standard/11': '951e2c4a986bc4ca',
+  'standard/211': 'eddd874754551a6f',
+  'standard/123': '9bbf7c8b54db927f',
+  'standard/129': 'e0dfc6115f9b78d7',
+  'standard/20261119': '437bc783988f3078',
+  'standard/20261120': 'aaf0f1e3dddd6303',
+  'hard/1': '408f3b75a61dde20',
+  'hard/101': 'cbfbbcb1eb6a0863',
+  'hard/201': '9596dc16674b8dc9',
+  'hard/301': 'f97ac77ec1754cf4',
+  'hard/401': 'f90a7547dc53ba33',
+  'hard/11': 'c187a5dbe61611b0',
+  'hard/112': '2421e6f10aa36ffa',
+  'hard/211': 'daad2556dd231eb7',
 };
 
 void main() {

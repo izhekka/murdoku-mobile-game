@@ -171,4 +171,66 @@ void main() {
       {'s0': p(0, 0), 's1': p(1, 2), 's2': p(2, 1)},
     );
   });
+
+  test('a type-level SoleNearObject over two same-kind instances in different '
+      'rooms makes an otherwise-two-solution case unique (issue 113)', () {
+    // Chairs o0 (0,0) r0 and o1 (1,1) r1. The base's two solutions:
+    //   {s0:(0,0), s1:(1,2), s2:(2,1)} — the card guest sits ON o0
+    //   {s0:(1,0), s1:(0,2), s2:(2,1)}
+    // Under the pre-113 instance reading both survive the card (distance 0
+    // counted as near); under the type reading the on-item solution dies —
+    // uniqueness exists only because of the type-level card.
+    final rooms3 = [
+      RoomDef(id: 'r0', name: 'R0', cells: [p(0, 0), p(0, 1), p(1, 0)]),
+      RoomDef(id: 'r1', name: 'R1', cells: [p(0, 2), p(1, 1), p(1, 2)]),
+      RoomDef(id: 'r2', name: 'R2', cells: [p(2, 0), p(2, 1), p(2, 2)]),
+    ];
+    final objects3 = [
+      ObjectDef(
+        id: 'o0',
+        kind: ObjectKind.chair,
+        pos: p(0, 0),
+        occupiable: true,
+      ),
+      ObjectDef(
+        id: 'o1',
+        kind: ObjectKind.chair,
+        pos: p(1, 1),
+        occupiable: true,
+      ),
+    ];
+    const ids3 = ['s0', 's1', 's2'];
+    final victim3 = p(2, 2);
+    final base = [
+      InRoom(suspectId: 's0', roomId: 'r0', negated: false),
+      InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+      InRoom(suspectId: 's2', roomId: 'r2', negated: false),
+      Beside(suspectId: 's2', targetId: 'V', negated: false),
+    ];
+    int count3(List<Clue> clues) => countSolutions(
+      gridSize: 3,
+      rooms: rooms3,
+      clues: clues,
+      suspectIds: ids3,
+      victimPos: victim3,
+      objects: objects3,
+    );
+    expect(count3(base), 2);
+    final pinned = [
+      ...base,
+      SoleNearObject(suspectId: 's0', objectId: 'o0', negated: false),
+    ];
+    expect(count3(pinned), 1);
+    expect(
+      firstSolution(
+        gridSize: 3,
+        rooms: rooms3,
+        clues: pinned,
+        suspectIds: ids3,
+        victimPos: victim3,
+        objects: objects3,
+      ),
+      {'s0': p(1, 0), 's1': p(0, 2), 's2': p(2, 1)},
+    );
+  });
 }

@@ -40,10 +40,14 @@ bool _holds(
 }) {
   if (clue is InRoom) return _roomHolds(clue.roomId, suspectPos, rooms);
   if (clue is BesideObject) {
-    // UX-8 / ADR 0004: the item clue means the guest shares the item's
-    // room, not Manhattan-adjacency through a wall.
-    final item = _objectById(clue.objectId, objects);
-    return roomOf(rooms, suspectPos) == roomOf(rooms, item.pos);
+    // UX-8 / ADR 0004, type-anchored per issue 113: the item clue means the
+    // guest's room holds some instance of the item's kind — never
+    // Manhattan-adjacency through a wall, never one concrete instance.
+    final guestRoom = roomOf(rooms, suspectPos);
+    return _kindInstances(
+      clue.objectId,
+      objects,
+    ).any((item) => roomOf(rooms, item.pos) == guestRoom);
   }
   if (clue is Beside) {
     return _manhattan(
@@ -52,11 +56,13 @@ bool _holds(
         ) ==
         1;
   }
-  // Issue 111 object-cell kinds anchor on the item, not on a target.
+  // Issue 111 object-cell kinds anchor on the item's KIND (issue 113), not
+  // on a target.
   final objectCell = _objectCellHolds(
     clue,
     suspectPos,
     placement: placement,
+    rooms: rooms,
     objects: objects,
   );
   if (objectCell != null) return objectCell;
@@ -69,41 +75,84 @@ bool _holds(
   );
 }
 
-/// The issue-111 object-cell kinds' raw predicate; null when [clue] is none
-/// of them, so the caller falls through to the target-bearing kinds.
+/// The issue-111 object-cell kinds' raw predicate (type-anchored per issue
+/// 113: every check runs over ALL instances of the witness object's kind);
+/// null when [clue] is none of them, so the caller falls through to the
+/// target-bearing kinds.
 bool? _objectCellHolds(
   Clue clue,
   Pos suspectPos, {
   required Map<String, Pos> placement,
+  required List<RoomDef> rooms,
   required List<ObjectDef> objects,
 }) {
   if (clue is OnObject) {
-    return suspectPos == _objectById(clue.objectId, objects).pos;
+    return _kindInstances(
+      clue.objectId,
+      objects,
+    ).any((item) => item.pos == suspectPos);
   }
   if (clue is NearObject) {
-    return _manhattan(suspectPos, _objectById(clue.objectId, objects).pos) <= 1;
+    return _isNear(suspectPos, _kindInstances(clue.objectId, objects), rooms);
   }
   if (clue is SoleNearObject) {
-    return _soleNearHolds(clue, suspectPos, placement, objects);
+    return _soleNearHolds(clue, suspectPos, placement, rooms, objects);
   }
   return null;
 }
 
-/// SoleNearObject: the card's guest is near the item AND every OTHER guest
-/// is farther than distance 1 (checked over the full [placement]).
+/// Near (issue 113): [pos] is a same-room orthogonal neighbour of some
+/// instance — Manhattan exactly 1 AND in that instance's room. Behind a
+/// wall is not near; the instance's own cell is not near (that is OnObject).
+bool _isNear(Pos pos, List<ObjectDef> instances, List<RoomDef> rooms) =>
+    instances.any(
+      (item) =>
+          _manhattan(pos, item.pos) == 1 &&
+          roomOf(rooms, pos) == roomOf(rooms, item.pos),
+    );
+
+/// True when [pos] sits ON some instance or is same-room adjacent to one —
+/// the map-wide exclusion the other guests of a SoleNearObject card live
+/// under (issue 113).
+bool _onOrSameRoomNear(
+  Pos pos,
+  List<ObjectDef> instances,
+  List<RoomDef> rooms,
+) => instances.any(
+  (item) =>
+      item.pos == pos ||
+      (_manhattan(pos, item.pos) == 1 &&
+          roomOf(rooms, pos) == roomOf(rooms, item.pos)),
+);
+
+/// SoleNearObject (issue 113): the card's guest is near some instance of
+/// the kind AND every OTHER guest map-wide is neither same-room adjacent
+/// to any instance nor sitting on one. Distance 0 counts against the
+/// others even though it is not "near" for the card's guest.
 bool _soleNearHolds(
   SoleNearObject clue,
   Pos suspectPos,
   Map<String, Pos> placement,
+  List<RoomDef> rooms,
   List<ObjectDef> objects,
 ) {
-  final itemPos = _objectById(clue.objectId, objects).pos;
-  if (_manhattan(suspectPos, itemPos) > 1) return false;
+  final instances = _kindInstances(clue.objectId, objects);
+  if (!_isNear(suspectPos, instances, rooms)) return false;
   for (final entry in placement.entries) {
     if (entry.key == clue.suspectId) continue;
-    if (_manhattan(entry.value, itemPos) <= 1) return false;
+    if (_onOrSameRoomNear(entry.value, instances, rooms)) return false;
   }
   return true;
+}
+
+/// All instances on the map of the witness object's KIND (issue 113: object
+/// cards mean the item type; the id's object is only the rendered witness).
+List<ObjectDef> _kindInstances(String objectId, List<ObjectDef> objects) {
+  final kind = _objectById(objectId, objects).kind;
+  return [
+    for (final o in objects)
+      if (o.kind == kind) o,
+  ];
 }
 
 /// The raw predicate for the positional target-bearing clue kinds (row,

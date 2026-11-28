@@ -34,6 +34,9 @@ final List<RoomDef> rooms = [
 
 final List<ObjectDef> objects = [
   ObjectDef(id: 'o0', kind: ObjectKind.piano, pos: p(0, 2)),
+  // Issue 113: a second instance of the SAME kind in another room — the
+  // type-anchored BesideObject pins below evaluate over BOTH.
+  ObjectDef(id: 'o1', kind: ObjectKind.piano, pos: p(4, 4)),
 ];
 
 final Pos victimPos = p(2, 2);
@@ -264,6 +267,22 @@ void main() {
         throwsArgumentError,
       );
     });
+    test(
+      'type reading (issue 113): true via a second instance of the kind',
+      () {
+        // Witness o0 stands in r0, but a second piano (o1) stands in the
+        // guest's room r4 — the kind, not the id, decides.
+        expect(
+          eval(BesideObject(suspectId: 's4', objectId: 'o0', negated: false)),
+          isTrue,
+        );
+        // Negation inverts: the guest's room DOES hold an instance.
+        expect(
+          eval(BesideObject(suspectId: 's4', objectId: 'o0', negated: true)),
+          isFalse,
+        );
+      },
+    );
   });
 
   test('unknown suspect or target ids throw', () {
@@ -303,8 +322,10 @@ void main() {
     );
   });
 
-  group('object-cell kinds (issue 111)', () {
-    // 3x3 fixture matching the deducer test's; item o0 chair at (0,1).
+  group('object-cell kinds (issue 111, type-anchored per issue 113)', () {
+    // 3x3 fixture matching the deducer test's; TWO chairs of one kind in
+    // different rooms: o0 at (0,1) r0, o1 at (1,2) r1. The card's objectId
+    // is only the witness whose KIND the predicate reads.
     final rooms3 = [
       RoomDef(id: 'r0', name: 'R0', cells: [p(0, 0), p(0, 1), p(1, 0)]),
       RoomDef(id: 'r1', name: 'R1', cells: [p(0, 2), p(1, 1), p(1, 2)]),
@@ -317,21 +338,42 @@ void main() {
         pos: p(0, 1),
         occupiable: true,
       ),
+      ObjectDef(
+        id: 'o1',
+        kind: ObjectKind.chair,
+        pos: p(1, 2),
+        occupiable: true,
+      ),
     ];
-    bool eval3(Clue clue, Map<String, Pos> at) => evaluateClue(
+    final objectsSingle = [objects3.first];
+    bool eval3(
+      Clue clue,
+      Map<String, Pos> at, {
+      List<ObjectDef> items = const [],
+    }) => evaluateClue(
       clue,
       placement: at,
       victimPos: p(2, 2),
       rooms: rooms3,
-      objects: objects3,
+      objects: items.isEmpty ? objects3 : items,
     );
 
-    test('OnObject holds only on the item cell', () {
+    test('OnObject holds on any seat instance of the kind', () {
+      // On the witness cell...
       expect(
         eval3(OnObject(suspectId: 's0', objectId: 'o0', negated: false), {
           's0': p(0, 1),
-          's1': p(1, 2),
-          's2': p(2, 0),
+          's1': p(2, 0),
+          's2': p(2, 1),
+        }),
+        isTrue,
+      );
+      // ...and on the SECOND instance's cell — same kind, other room.
+      expect(
+        eval3(OnObject(suspectId: 's0', objectId: 'o0', negated: false), {
+          's0': p(1, 2),
+          's1': p(2, 0),
+          's2': p(2, 1),
         }),
         isTrue,
       );
@@ -345,79 +387,103 @@ void main() {
       );
       expect(
         eval3(OnObject(suspectId: 's0', objectId: 'o0', negated: true), {
-          's0': p(0, 1),
-          's1': p(1, 2),
-          's2': p(2, 0),
+          's0': p(1, 2),
+          's1': p(2, 0),
+          's2': p(2, 1),
         }),
         isFalse,
       );
     });
 
-    test('NearObject holds on the item cell and its orthogonal neighbours', () {
-      // Distance 0 (the item cell itself) and 1 (adjacent) hold.
-      expect(
-        eval3(NearObject(suspectId: 's0', objectId: 'o0', negated: false), {
-          's0': p(0, 1),
-          's1': p(1, 2),
-          's2': p(2, 0),
-        }),
-        isTrue,
+    test('NearObject: false at distance 0, true at same-room distance 1, '
+        'false behind a wall, false at distance 2', () {
+      bool near(Pos at) => eval3(
+        NearObject(suspectId: 's0', objectId: 'o0', negated: false),
+        {'s0': at, 's1': p(2, 0), 's2': p(2, 1)},
+        items: objectsSingle,
       );
+      // Distance 0 — the item's own cell is ON it, never near (issue 113).
+      expect(near(p(0, 1)), isFalse);
+      // Distance 1 in the same room: near.
+      expect(near(p(0, 0)), isTrue);
+      // Distance 1 behind the room wall ((0,2) and (1,1) are r1, o0 is r0).
+      expect(near(p(0, 2)), isFalse);
+      expect(near(p(1, 1)), isFalse);
+      // Distance 2.
+      expect(near(p(1, 0)), isFalse);
+      // Negation inverts.
       expect(
-        eval3(NearObject(suspectId: 's0', objectId: 'o0', negated: false), {
+        eval3(NearObject(suspectId: 's0', objectId: 'o0', negated: true), {
           's0': p(0, 0),
-          's1': p(1, 2),
+          's1': p(2, 0),
           's2': p(2, 1),
-        }),
-        isTrue,
-      );
-      // Distance 2 does not.
-      expect(
-        eval3(NearObject(suspectId: 's0', objectId: 'o0', negated: false), {
-          's0': p(1, 0),
-          's1': p(0, 2),
-          's2': p(2, 1),
-        }),
+        }, items: objectsSingle),
         isFalse,
       );
       expect(
         eval3(NearObject(suspectId: 's0', objectId: 'o0', negated: true), {
-          's0': p(0, 0),
-          's1': p(1, 2),
+          's0': p(1, 0),
+          's1': p(2, 0),
           's2': p(2, 1),
-        }),
-        isFalse,
+        }, items: objectsSingle),
+        isTrue,
       );
     });
 
-    test(
-      'SoleNearObject holds only when no other guest is within distance 1',
-      () {
-        // s0 near the item, every other guest far: holds.
-        expect(
-          eval3(
-            SoleNearObject(suspectId: 's0', objectId: 'o0', negated: false),
-            {'s0': p(0, 0), 's1': p(1, 2), 's2': p(2, 1)},
-          ),
-          isTrue,
-        );
-        // Another guest near the item: fails.
-        expect(
-          eval3(
-            SoleNearObject(suspectId: 's0', objectId: 'o0', negated: false),
-            {'s0': p(0, 0), 's1': p(1, 1), 's2': p(2, 1)},
-          ),
-          isFalse,
-        );
-        // The card's own guest far from the item: fails.
-        expect(
-          eval3(
-            SoleNearObject(suspectId: 's0', objectId: 'o0', negated: false),
-            {'s0': p(1, 0), 's1': p(1, 2), 's2': p(2, 1)},
-          ),
-          isFalse,
-        );
-      },
-    );
+    test('NearObject holds via a SECOND instance of the kind', () {
+      // Witness o0 (r0) is neither adjacent-same-room; the guest sits next
+      // to o1 (r1) instead — the type reading makes the card true.
+      expect(
+        eval3(NearObject(suspectId: 's0', objectId: 'o0', negated: false), {
+          's0': p(1, 1), // r1, Manhattan 1 from o1 (1,2), same room.
+          's1': p(2, 0),
+          's2': p(2, 1),
+        }),
+        isTrue,
+      );
+      expect(
+        eval3(NearObject(suspectId: 's0', objectId: 'o0', negated: false), {
+          's0': p(0, 2), // r1, Manhattan 1 from o1, same room.
+          's1': p(2, 0),
+          's2': p(2, 1),
+        }),
+        isTrue,
+      );
+    });
+
+    test('SoleNearObject fails when another guest is near or on any '
+        'instance of the kind, map-wide', () {
+      Clue sole() =>
+          SoleNearObject(suspectId: 's0', objectId: 'o0', negated: false);
+      // Holds: s0 near o0 (same-room adjacent), every other guest neither
+      // near nor on any chair. s1 at (2,2) is Manhattan-1 from o1 (1,2) but
+      // behind the wall (r2 vs r1) — that is NOT near.
+      expect(
+        eval3(sole(), {'s0': p(0, 0), 's1': p(2, 2), 's2': p(2, 1)}),
+        isTrue,
+      );
+      // Another guest same-room adjacent to an instance: fails.
+      expect(
+        eval3(sole(), {'s0': p(0, 0), 's1': p(1, 1), 's2': p(2, 0)}),
+        isFalse,
+      );
+      // Another guest SITTING on an instance (distance 0 counts against
+      // the others even though it is not near for the card's guest): fails.
+      expect(
+        eval3(sole(), {'s0': p(0, 0), 's1': p(1, 2), 's2': p(2, 0)}),
+        isFalse,
+      );
+      // Another guest near a DIFFERENT instance of the kind in another
+      // room (map-wide rule): fails.
+      expect(
+        eval3(sole(), {'s0': p(0, 0), 's1': p(0, 2), 's2': p(2, 0)}),
+        isFalse,
+      );
+      // The card's own guest on the seat (distance 0 is not near): fails.
+      expect(
+        eval3(sole(), {'s0': p(0, 1), 's1': p(2, 0), 's2': p(2, 1)}),
+        isFalse,
+      );
+    });
   });
 }

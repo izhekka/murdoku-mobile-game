@@ -761,7 +761,7 @@ abstract class AppLocalizations {
   /// No description provided for @glossaryObjects.
   ///
   /// In en, this message translates to:
-  /// **'Near: in a cell next to the item (up, down, left, right) or sitting on it.'**
+  /// **'Near: in a cell next to the item (up, down, left, right) in the same room.'**
   String get glossaryObjects;
 
   /// No description provided for @languageLabel.

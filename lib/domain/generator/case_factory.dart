@@ -54,7 +54,10 @@ const _retryBudget = 40;
 /// that makes previously generated cases differ from fresh output (clue
 /// rules, gating, board shape) — the stored pools are then discarded on
 /// next load and silently regenerated.
-const casePoolGeneratorTag = 2;
+/// Re-pinned 2026-11-28 for issue #113 (object cards mean the item TYPE,
+/// same-room near, no tautology classes): stored pools regenerate on next
+/// load.
+const casePoolGeneratorTag = 3;
 
 /// The per-case cap on `DirectionClue` cards of any polarity (issue 111).
 /// Only the positive side can approach it — negated directions are not
@@ -765,14 +768,16 @@ List<Clue> _cluePool(
 }
 
 /// The positive (non-negated) candidate pool, in the original per-suspect
-/// order: own room, suspect pairs (row/col, then directions, then beside),
-/// victim relations, then objects (issue 35 decomposition).
+/// order: own room, suspect pairs (directions only since issue 113 — the
+/// suspect-pair row/col/beside emits were dead code), victim relations,
+/// then objects (issue 35 decomposition).
 ///
 /// Issue #93 exclusions at the emit sites: no InRoom(victim's room) — the
 /// only suspect whose own room equals the victim's room is the murderer, so
-/// that card names the killer; no Beside(victim) positive; and no
-/// BesideObject positive for a victim's-room object (same killer-naming
-/// shape). SameCol(victim) is dropped in [_victimSame].
+/// that card names the killer; no Beside(victim) positive; and no positive
+/// object card for a kind with an instance in the victim's room (same
+/// killer-naming shape, type level per issue 113). SameCol(victim) is
+/// dropped in [_victimSame].
 void _positiveCandidates(
   List<Suspect> suspects,
   Map<String, Pos> solution,
@@ -801,10 +806,14 @@ void _positiveCandidates(
   _soleNearCandidates(suspects, solution, rooms, victimRoomId, objects, byType);
 }
 
-/// Issue 111: one pass over the items (outside the per-suspect loop): the
-/// only guest within distance 1 of the item — when every other guest is
-/// farther — gets a SoleNearObject candidate. Victim's-room items are
-/// skipped (issue #93, same killer-naming shape as BesideObject).
+/// Issue 113: one pass over the object KINDS (outside the per-suspect
+/// loop): the only guest near the kind — a same-room Manhattan-1 neighbour
+/// of some instance — gets a SoleNearObject candidate when every OTHER
+/// guest map-wide is neither near nor on any instance of the kind. At most
+/// ONE candidate per kind (two same-kind sole cards are structurally
+/// impossible: each card's guest would be the other's "another guest").
+/// Kinds with an instance in the victim's room are skipped (issue #93 at
+/// type level, same killer-naming shape as BesideObject).
 void _soleNearCandidates(
   List<Suspect> suspects,
   Map<String, Pos> solution,
@@ -813,34 +822,86 @@ void _soleNearCandidates(
   List<ObjectDef> objects,
   Map<String, List<Clue>> byType,
 ) {
+  final byKind = <ObjectKind, List<ObjectDef>>{};
   for (final obj in objects) {
-    if (roomOf(rooms, obj.pos) == victimRoomId) continue;
-    final sole = _soleNearGuest(suspects, solution, obj.pos);
+    byKind.putIfAbsent(obj.kind, () => []).add(obj);
+  }
+  for (final entry in byKind.entries) {
+    if (_kindInVictimRoom(entry.value, rooms, victimRoomId)) continue;
+    final sole = _soleNearGuest(suspects, solution, rooms, entry.value);
     if (sole == null) continue;
+    // The witness is the instance that makes the card true: the sole
+    // guest's same-room neighbour of this kind.
+    final solePos = solution[sole]!;
+    final witness = _nearWitness(
+      entry.value,
+      solePos,
+      roomOf(rooms, solePos),
+      rooms,
+    )!;
     byType['soleNearObject']!.add(
-      SoleNearObject(suspectId: sole, objectId: obj.id, negated: false),
+      SoleNearObject(suspectId: sole, objectId: witness.id, negated: false),
     );
   }
 }
 
-/// The id of the only guest within distance 1 of the item; null when none
-/// or several are.
+/// The id of the only guest NEAR the kind (same-room Manhattan-1 from some
+/// instance, and not sitting on any instance of it — a guest on the seat
+/// cannot be the sole) with no OTHER guest near or on any instance of the
+/// kind, map-wide; null when none or several qualify (issue 113).
 String? _soleNearGuest(
   List<Suspect> suspects,
   Map<String, Pos> solution,
-  Pos itemPos,
+  List<RoomDef> rooms,
+  List<ObjectDef> instances,
 ) {
-  String? sole;
-  for (final s in suspects) {
-    if (_manhattan(solution[s.id]!, itemPos) > 1) continue;
-    if (sole != null) return null;
-    sole = s.id;
-  }
+  final near = suspects
+      .where((s) => _soleEligible(solution[s.id]!, instances, rooms))
+      .toList();
+  if (near.length != 1) return null;
+  final sole = near.single.id;
+  final othersBlocked = suspects.any(
+    (o) => o.id != sole && _onOrNearKind(solution[o.id]!, instances, rooms),
+  );
+  if (othersBlocked) return null;
   return sole;
 }
 
-/// Per-pair candidates: same row/col first, then directions, then beside —
-/// exactly the original emission order per pair.
+/// A SoleNearObject candidate guest: near the kind AND not sitting on any
+/// of its instances (issue 113).
+bool _soleEligible(Pos pos, List<ObjectDef> instances, List<RoomDef> rooms) =>
+    _nearGuestAt(pos, instances, rooms) && !_onKind(pos, instances);
+
+/// True when [pos] sits on some instance of the kind (issue 113).
+bool _onKind(Pos pos, List<ObjectDef> instances) =>
+    instances.any((o) => o.pos == pos);
+
+/// True when [pos] is a same-room Manhattan-1 neighbour of some instance
+/// of the kind (the NearObject reading, issue 113).
+bool _nearGuestAt(Pos pos, List<ObjectDef> instances, List<RoomDef> rooms) =>
+    instances.any(
+      (o) =>
+          _manhattan(pos, o.pos) == 1 &&
+          roomOf(rooms, o.pos) == roomOf(rooms, pos),
+    );
+
+/// True when [pos] sits on some instance of the kind or is same-room
+/// adjacent to one — the SoleNearObject exclusion every OTHER guest lives
+/// under, map-wide (issue 113).
+bool _onOrNearKind(Pos pos, List<ObjectDef> instances, List<RoomDef> rooms) =>
+    instances.any(
+      (o) =>
+          o.pos == pos ||
+          (_manhattan(pos, o.pos) == 1 &&
+              roomOf(rooms, o.pos) == roomOf(rooms, pos)),
+    );
+
+/// Per-pair candidates: the four strict direction clues. Issue 113
+/// tautology rule: the Manhattan-1 `Beside` emit and the suspect-pair
+/// sameRow/sameCol emits are deleted — the base rules (one guest per row
+/// and column) force two guests to never be orthogonally adjacent and to
+/// never share a row or column, so those cards were dead code (positive)
+/// or information-free (negated).
 void _pairCandidates(
   List<String> ids,
   Pos sp,
@@ -851,27 +912,7 @@ void _pairCandidates(
   for (final t in ids) {
     if (t == s) continue;
     final tp = solution[t]!;
-    _pairRowCol(s, sp, t, tp, byType);
     _pairDirections(s, sp, t, tp, byType);
-    if (_manhattan(sp, tp) == 1) {
-      byType['beside']!.add(Beside(suspectId: s, targetId: t, negated: false));
-    }
-  }
-}
-
-/// Same-row and same-col candidates for one suspect pair.
-void _pairRowCol(
-  String s,
-  Pos sp,
-  String t,
-  Pos tp,
-  Map<String, List<Clue>> byType,
-) {
-  if (sp.row == tp.row) {
-    byType['sameRow']!.add(SameRow(suspectId: s, targetId: t, negated: false));
-  }
-  if (sp.col == tp.col) {
-    byType['sameCol']!.add(SameCol(suspectId: s, targetId: t, negated: false));
   }
 }
 
@@ -990,14 +1031,13 @@ void _victimDirections(
   }
 }
 
-/// UX-8 / ADR 0004: propose the full same-room relation for every object in
-/// the suspect's room, matching the BesideObject semantics (not just
-/// Manhattan-1 cells). Issue #93: objects standing in the victim's room are
-/// skipped on the positive side — a guest sharing a room with such an
-/// object shares the victim's room, so the card names the killer.
-/// Issue 111: the same skip guards the object-cell kinds — OnObject for a
-/// seat the guest's solution cell IS (occupiable items only), NearObject at
-/// exactly Manhattan distance 1 (the item's own cell belongs to OnObject).
+/// UX-8 / ADR 0004, type-anchored per issue 113: propose the same-room
+/// relation for every KIND in the suspect's room. Issue #93 at type level:
+/// a kind with ANY instance standing in the victim's room is skipped on the
+/// positive side — a guest sharing a room with that instance shares the
+/// victim's room, so the card would name the killer. At most one candidate
+/// per (suspect, kind) per type (the card text cannot say WHICH instance
+/// it means, so duplicates of a kind are structurally impossible).
 void _objectCandidates(
   List<RoomDef> rooms,
   Pos sp,
@@ -1007,43 +1047,85 @@ void _objectCandidates(
   Map<String, List<Clue>> byType,
 ) {
   final guestRoom = roomOf(rooms, sp);
+  final byKind = <ObjectKind, List<ObjectDef>>{};
   for (final obj in objects) {
-    final objRoom = roomOf(rooms, obj.pos);
-    if (objRoom == victimRoomId) continue;
-    _oneObjectCandidates(obj, objRoom, guestRoom, sp, s, byType);
+    byKind.putIfAbsent(obj.kind, () => []).add(obj);
+  }
+  for (final entry in byKind.entries) {
+    if (_kindInVictimRoom(entry.value, rooms, victimRoomId)) continue;
+    _oneKindCandidates(entry.value, rooms, guestRoom, sp, s, byType);
   }
 }
 
-/// One non-victim's-room object's positive candidates for guest [s]: the
-/// same-room item clue, the seat the guest sits on, the item one step away.
-void _oneObjectCandidates(
-  ObjectDef obj,
-  String? objRoom,
+/// True when any instance of the kind stands in the victim's room — the
+/// issue #93 killer guard at type level (issue 113).
+bool _kindInVictimRoom(
+  List<ObjectDef> instances,
+  List<RoomDef> rooms,
+  String victimRoomId,
+) => instances.any((o) => roomOf(rooms, o.pos) == victimRoomId);
+
+/// One kind's positive candidates for guest [s] (issue 113): at most one
+/// per type, witnessed by the instance that makes it true — the seat the
+/// guest sits on, the instance one same-room step away, the instance in
+/// the guest's room.
+void _oneKindCandidates(
+  List<ObjectDef> instances,
+  List<RoomDef> rooms,
   String? guestRoom,
   Pos sp,
   String s,
   Map<String, List<Clue>> byType,
 ) {
-  if (objRoom == guestRoom) {
-    byType['besideObject']!.add(
-      BesideObject(suspectId: s, objectId: obj.id, negated: false),
-    );
-  }
-  if (obj.occupiable && obj.pos == sp) {
+  final on = _onWitness(instances, sp);
+  if (on != null) {
     byType['onObject']!.add(
-      OnObject(suspectId: s, objectId: obj.id, negated: false),
+      OnObject(suspectId: s, objectId: on.id, negated: false),
     );
   }
-  if (_manhattan(sp, obj.pos) == 1) {
+  final near = _nearWitness(instances, sp, guestRoom, rooms);
+  if (near != null) {
     byType['nearObject']!.add(
-      NearObject(suspectId: s, objectId: obj.id, negated: false),
+      NearObject(suspectId: s, objectId: near.id, negated: false),
+    );
+  }
+  final beside = _roomWitness(instances, guestRoom, rooms);
+  if (beside != null) {
+    byType['besideObject']!.add(
+      BesideObject(suspectId: s, objectId: beside.id, negated: false),
     );
   }
 }
 
+/// The seat instance of the kind the guest sits on; null when none.
+ObjectDef? _onWitness(List<ObjectDef> instances, Pos sp) =>
+    instances.where((o) => o.occupiable && o.pos == sp).firstOrNull;
+
+/// The instance of the kind one same-room step from [sp]; null when none
+/// (Manhattan exactly 1 in the guest's room — behind a wall is not near,
+/// the item's own cell is OnObject, issue 113).
+ObjectDef? _nearWitness(
+  List<ObjectDef> instances,
+  Pos sp,
+  String? guestRoom,
+  List<RoomDef> rooms,
+) => instances
+    .where(
+      (o) => _manhattan(sp, o.pos) == 1 && roomOf(rooms, o.pos) == guestRoom,
+    )
+    .firstOrNull;
+
+/// The instance of the kind in the guest's room; null when none.
+ObjectDef? _roomWitness(
+  List<ObjectDef> instances,
+  String? guestRoom,
+  List<RoomDef> rooms,
+) => instances.where((o) => roomOf(rooms, o.pos) == guestRoom).firstOrNull;
+
 /// The negated candidate pool: every raw predicate below is FALSE of the
 /// solution, so its negation is true (issue #10). Per suspect: foreign
-/// rooms, then per target row/col/directions/beside, then objects.
+/// rooms, then the victim row (the only survivor of the issue 113
+/// tautology removals among the target cards), then objects.
 List<Clue> _negatedCandidates(
   List<Suspect> suspects,
   Map<String, Pos> solution,
@@ -1057,7 +1139,7 @@ List<Clue> _negatedCandidates(
     final sp = solution[s]!;
     final sRoom = roomOf(rooms, sp)!;
     _negatedRooms(s, sRoom, rooms, negated);
-    _negatedTargets(s, sp, ids, solution, victimPos, negated);
+    _negatedVictimRow(s, sp, victimPos, negated);
     _negatedObjects(s, sRoom, rooms, objects, negated);
   }
   return negated;
@@ -1077,58 +1159,25 @@ void _negatedRooms(
   }
 }
 
-/// Per-target negated candidates: suspect ids other than [s] plus the victim.
-///
-/// Issue #93: victim-target SameCol and Beside are excluded in BOTH
-/// polarities — the negated forms never join the pool. SameRow(victim) and
-/// the four directions stay (a negated «not in the victim's row» / strict
-/// direction clue never reads as an accusation).
-void _negatedTargets(
-  String s,
-  Pos sp,
-  List<String> ids,
-  Map<String, Pos> solution,
-  Pos victimPos,
-  List<Clue> negated,
-) {
-  final targets = [...ids.where((t) => t != s), victimId];
-  for (final t in targets) {
-    final tp = _negTargetPos(t, solution, victimPos);
-    // Issue #93: the victim-target SameCol card is an excluded class in
-    // both polarities — never emitted, negated included.
-    _negatedRowCol(s, sp, t, tp, t != victimId, negated);
-    // Issue 111: no negated direction candidates — with the per-case
-    // direction cap the pool must not carry a second, uncapped polarity.
-    if (_manhattan(sp, tp) != 1 && t != victimId) {
-      negated.add(Beside(suspectId: s, targetId: t, negated: true));
-    }
+/// The negated victim-target candidates (issue 113 tautology rule): the
+/// suspect-pair negated row/col and negated beside emits are gone — the
+/// base rules already force guests into distinct rows, columns and
+/// non-adjacent cells, so those cards restated what every valid placement
+/// satisfies. Issue #93: the victim-target SameCol and Beside cards stay
+/// excluded in both polarities; negated SameRow(victim) STAYS — a guest
+/// can share the victim's row, so «not in the victim's row» is a real
+/// elimination. (Negated direction cards were removed in issue 111.)
+void _negatedVictimRow(String s, Pos sp, Pos victimPos, List<Clue> negated) {
+  if (victimPos.row != sp.row) {
+    negated.add(SameRow(suspectId: s, targetId: victimId, negated: true));
   }
 }
 
-/// The victim's cell for `V`, otherwise the target's solution cell.
-Pos _negTargetPos(String t, Map<String, Pos> solution, Pos victimPos) =>
-    t == victimId ? victimPos : solution[t]!;
-
-/// Negated same-row and same-col candidates for one suspect-target pair.
-/// [emitSameCol] is false only for the victim target (issue #93): the
-/// victim's column card is an excluded class in both polarities.
-void _negatedRowCol(
-  String s,
-  Pos sp,
-  String t,
-  Pos tp,
-  bool emitSameCol,
-  List<Clue> negated,
-) {
-  if (tp.row != sp.row) {
-    negated.add(SameRow(suspectId: s, targetId: t, negated: true));
-  }
-  if (tp.col != sp.col && emitSameCol) {
-    negated.add(SameCol(suspectId: s, targetId: t, negated: true));
-  }
-}
-
-/// Every object NOT in the suspect's room.
+/// Every object KIND with no instance in the suspect's room (issue 113
+/// type reading: negated BesideObject means the guest's room holds NONE of
+/// the kind — a per-instance emit could be false of the solution when
+/// another instance of the same kind stands in that room). One candidate
+/// per kind, witnessed by the kind's first instance.
 void _negatedObjects(
   String s,
   String sRoom,
@@ -1136,10 +1185,15 @@ void _negatedObjects(
   List<ObjectDef> objects,
   List<Clue> negated,
 ) {
+  final byKind = <ObjectKind, List<ObjectDef>>{};
   for (final obj in objects) {
-    if (roomOf(rooms, obj.pos) != sRoom) {
-      negated.add(BesideObject(suspectId: s, objectId: obj.id, negated: true));
-    }
+    byKind.putIfAbsent(obj.kind, () => []).add(obj);
+  }
+  for (final entry in byKind.entries) {
+    if (entry.value.any((o) => roomOf(rooms, o.pos) == sRoom)) continue;
+    negated.add(
+      BesideObject(suspectId: s, objectId: entry.value.first.id, negated: true),
+    );
   }
 }
 

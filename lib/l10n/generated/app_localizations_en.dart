@@ -402,7 +402,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get glossaryObjects =>
-      'Near: in a cell next to the item (up, down, left, right) or sitting on it.';
+      'Near: in a cell next to the item (up, down, left, right) in the same room.';
 
   @override
   String get languageLabel => 'Language';

@@ -189,6 +189,7 @@ class _Env {
   late final Map<String, int> indexOf;
   late final Map<String, int> roomIndexOf;
   late final Map<String, ObjectDef> objectById;
+  late final Map<ObjectKind, List<ObjectDef>> objectsByKind;
   late final List<_Mask> rowMask;
   late final List<_Mask> colMask;
   late final List<_Mask> roomMask;
@@ -221,6 +222,12 @@ class _Env {
     indexOf = {for (var i = 0; i < suspectIds.length; i++) suspectIds[i]: i};
     roomIndexOf = {for (var i = 0; i < rooms.length; i++) rooms[i].id: i};
     objectById = {for (final o in objects) o.id: o};
+    // Issue 113: object masks are unions over the witness object's KIND, so
+    // the instances are grouped once (insertion-ordered — deterministic).
+    objectsByKind = <ObjectKind, List<ObjectDef>>{};
+    for (final o in objects) {
+      objectsByKind.putIfAbsent(o.kind, () => []).add(o);
+    }
   }
 
   /// Full row/column/room masks plus the per-cell house masks the clue
@@ -461,57 +468,85 @@ class Deducer {
       );
     }
     clue as BesideObject;
-    // ADR 0004: the item clue means the guest shares the item's room.
-    final obj = _env.objectById[clue.objectId]!;
-    return _keep(s, si, _env.cellRoomMask[_env.cellOf(obj.pos)], clue.negated);
+    // ADR 0004, type-anchored per issue 113: the guest's room must hold
+    // some instance of the item's kind — the union of the instances' room
+    // masks.
+    final kind = _env.objectById[clue.objectId]!.kind;
+    final m = _Mask();
+    for (final obj in _env.objectsByKind[kind]!) {
+      final roomMask = _env.cellRoomMask[_env.cellOf(obj.pos)];
+      m.lo |= roomMask.lo;
+      m.hi |= roomMask.hi;
+    }
+    return _keep(s, si, m, clue.negated);
   }
 
-  /// OnObject keeps the item's single cell — a unary mask like the room
-  /// anchors, negated the same way.
+  /// OnObject keeps the union of the kind's instance cells (issue 113) — a
+  /// unary mask like the room anchors, negated the same way.
   bool _onObjectAnchored(_State s, OnObject clue) {
     final si = _env.indexOf[clue.suspectId]!;
     return _keep(
       s,
       si,
-      _nearMask(clue.objectId, singleCell: true),
+      _instanceCellsMask(_kindOf(clue.objectId)),
       clue.negated,
     );
   }
 
-  /// NearObject keeps the item's cell plus its orthogonal neighbours.
+  /// NearObject keeps the kind's same-room-neighbour union (issue 113).
   bool _nearObjectAnchored(_State s, NearObject clue) {
     final si = _env.indexOf[clue.suspectId]!;
-    return _keep(
-      s,
-      si,
-      _nearMask(clue.objectId, singleCell: false),
-      clue.negated,
-    );
+    return _keep(s, si, _nearMask(_kindOf(clue.objectId)), clue.negated);
   }
 
-  /// SoleNearObject (positive only): the card's guest keeps the near mask,
-  /// every other guest loses it. The negated form never ships — the engine
-  /// rejects it loudly instead of applying an unsound per-guest inversion.
+  /// SoleNearObject (positive only, type reading per issue 113): the card's
+  /// guest keeps the kind's NearObject union, every other guest loses
+  /// (NearObject union ∪ instance cells). The negated form never ships —
+  /// the engine rejects it loudly instead of applying an unsound per-guest
+  /// inversion.
   bool _soleNearAnchored(_State s, SoleNearObject clue) {
     if (clue.negated) {
       throw ArgumentError('negated soleNearObject never ships: $clue');
     }
     final si = _env.indexOf[clue.suspectId]!;
-    final mask = _nearMask(clue.objectId, singleCell: false);
-    var changed = _keep(s, si, mask, false);
+    final kind = _kindOf(clue.objectId);
+    final near = _nearMask(kind);
+    final blocked = _instanceCellsMask(kind);
+    blocked.lo |= near.lo;
+    blocked.hi |= near.hi;
+    var changed = _keep(s, si, near, false);
     for (var i = 0; i < _env.suspectCount; i++) {
       if (i == si) continue;
-      changed = s.cands[i].subtract(mask) || changed;
+      changed = s.cands[i].subtract(blocked) || changed;
     }
     return changed;
   }
 
-  /// The item's own cell (when [singleCell]) or that cell plus its
-  /// orthogonal neighbours (the NearObject neighbourhood).
-  _Mask _nearMask(String objectId, {required bool singleCell}) {
-    final cell = _env.cellOf(_env.objectById[objectId]!.pos);
-    final m = singleCell ? _Mask() : _env.neighborMask[cell].copy();
-    m.set(cell);
+  /// The witness object's kind — the anchor every object mask reads
+  /// (issue 113: object cards mean the item type).
+  ObjectKind _kindOf(String objectId) => _env.objectById[objectId]!.kind;
+
+  /// The union of a kind's instance cells (issue 113).
+  _Mask _instanceCellsMask(ObjectKind kind) {
+    final m = _Mask();
+    for (final obj in _env.objectsByKind[kind]!) {
+      m.set(_env.cellOf(obj.pos));
+    }
+    return m;
+  }
+
+  /// The NearObject neighbourhood of a KIND (issue 113): the union over the
+  /// instances of their same-room orthogonal neighbours — behind a wall is
+  /// not near, and the instance's own cell is not near (that is OnObject).
+  _Mask _nearMask(ObjectKind kind) {
+    final m = _Mask();
+    for (final obj in _env.objectsByKind[kind]!) {
+      final cell = _env.cellOf(obj.pos);
+      final room = _env.cellRoomMask[cell];
+      final nb = _env.neighborMask[cell];
+      m.lo |= nb.lo & room.lo;
+      m.hi |= nb.hi & room.hi;
+    }
     return m;
   }
 

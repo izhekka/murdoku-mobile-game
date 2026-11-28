@@ -86,13 +86,14 @@ void main() {
     addTearDown(container.dispose);
     final notifier = container.read(gameControllerProvider.notifier);
 
-    // Evidence re-measured 2026-11-28 (issue #111 pool change): the
-    // pre-#93 cap-10 pool had exactly two failing date-seeds in 2019-2060
-    // (2031-09-28 and 2047-04-01, issues 60/61). The take-all per-type pool
-    // dissolved both corridors and the issue-#111 pool keeps them
-    // dissolved — bare generateCase succeeds in window 0 for each (stored
-    // seeds from the map probe: 1705292207 / 526536146), so the daily
-    // start still needs no recovery for these dates.
+    // Evidence re-measured 2026-11-28 (issue #113 type-anchored pool,
+    // generator tag 3): both former corridor date-seeds still generate in
+    // window 0 (stored seeds from the mapping probe: 208588780 /
+    // 1995145900; the single-year corridor scans 2031 and 2047 show both
+    // dates ok), so the daily start still needs no recovery for these
+    // dates. The scan also found one NEW recovery corridor in 2031
+    // (2031-10-23 exhausts bare generation and recovers at stride seed
+    // 20311063, window 1) — the daily path's recovery covers it.
     final first = <String, int>{};
     for (final date in const ['2031-09-28', '2047-04-01']) {
       final bare = generateCase(
@@ -101,7 +102,7 @@ void main() {
       );
       expect(
         bare.seed,
-        date == '2031-09-28' ? 1705292207 : 526536146,
+        date == '2031-09-28' ? 208588780 : 1995145900,
         reason: '$date must generate in window 0 (former corridor date)',
       );
       first[date] = bare.seed;

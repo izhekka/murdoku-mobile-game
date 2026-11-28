@@ -157,6 +157,21 @@ void main() {
     }
   });
 
+  test('issue 113: the near glossary line says the same room (en and ru)', () {
+    for (final entry in const [
+      ('lib/l10n/app_en.arb', 'in the same room'),
+      ('lib/l10n/app_ru.arb', 'той же комнате'),
+    ]) {
+      final arb =
+          jsonDecode(File(entry.$1).readAsStringSync()) as Map<String, Object?>;
+      expect(
+        arb['glossaryObjects'],
+        contains(entry.$2),
+        reason: '${entry.$1} glossaryObjects must say "${entry.$2}"',
+      );
+    }
+  });
+
   test('issue 111: row/col cards name the row and column; no floor or '
       'corridor wording remains', () {
     for (final path in ['lib/l10n/app_en.arb', 'lib/l10n/app_ru.arb']) {

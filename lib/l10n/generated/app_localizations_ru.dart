@@ -402,7 +402,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get glossaryObjects =>
-      'Рядом: в соседней клетке (сверху, снизу, слева, справа) или на самом предмете.';
+      'Рядом: в соседней клетке (сверху, снизу, слева, справа) в той же комнате.';
 
   @override
   String get languageLabel => 'Язык';

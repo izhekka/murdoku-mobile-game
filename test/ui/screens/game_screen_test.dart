@@ -150,15 +150,15 @@ void expectNameParagraphInFull(
 void main() {
   testWidgets('ru library clue sentence wraps without mid-word fragments at '
       'the phone viewport (issue 76, bare text since 89)', (tester) async {
-    // Seed re-pinned for the issue-#111 pool change: the seed-61 easy case
-    // no longer ships a Library clue — seed 10 is probe-measured
+    // Seed re-pinned for the issue-#113 pool change: the seed-10 easy case
+    // no longer ships a Library clue — seed 12 is probe-measured
     // (2026-11-28) to ship an InRoom(…poolIndex 1…) card, so the long ru
     // word «библиотек…» still exercises the wrap behavior.
     await pumpGame(
       tester,
       size: const Size(402, 874),
       tutorialSeen: true,
-      seed: 10,
+      seed: 12,
     );
     final paragraph = tester.renderObject<RenderParagraph>(
       find.descendant(

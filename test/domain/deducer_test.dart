@@ -789,69 +789,112 @@ void main() {
     });
   });
 
-  group('object-cell clue filters (issue 111)', () {
-    final chair = ObjectDef(
+  group('object-cell clue filters (issue 111, type unions per issue 113)', () {
+    // Two chairs of ONE kind in different rooms: o0 (0,1) r0, o1 (1,2) r1.
+    // Every keep-mask is a union over the kind's instances.
+    final chair0 = ObjectDef(
       id: 'o0',
       kind: ObjectKind.chair,
       pos: p(0, 1),
       occupiable: true,
     );
+    final chair1 = ObjectDef(
+      id: 'o1',
+      kind: ObjectKind.chair,
+      pos: p(1, 2),
+      occupiable: true,
+    );
 
-    test('OnObject positive keeps only the item cell; negated removes it', () {
+    test('OnObject keeps the union of instance cells; negated removes it', () {
       final f = deducer(
         [OnObject(suspectId: 's0', objectId: 'o0', negated: false)],
-        objects: [chair],
+        objects: [chair0, chair1],
       ).filter();
-      expect(surviving(f, 's0'), {p(0, 1)});
+      expect(surviving(f, 's0'), {p(0, 1), p(1, 2)});
       final g = deducer(
         [OnObject(suspectId: 's0', objectId: 'o0', negated: true)],
-        objects: [chair],
+        objects: [chair0, chair1],
       ).filter();
       // No room clue here, so the negated mask applies to the full init set.
-      expect(surviving(g, 's0'), all8.difference({p(0, 1)}));
+      expect(surviving(g, 's0'), all8.difference({p(0, 1), p(1, 2)}));
     });
 
-    test('NearObject positive keeps the item cell and its orthogonal '
-        'neighbours; negated removes them', () {
-      // The near mask of (0,1) is {(0,0),(0,1),(0,2),(1,1)}; filter() has no
-      // room restriction, so the mask applies to the full init set.
+    test('NearObject keeps the same-room neighbour union over all instances; '
+        'instance cells and wall-only neighbours stay out', () {
+      // o0 (0,1) r0 contributes {(0,0)} — its other neighbours (0,2),(1,1)
+      // are r1 (behind the wall). o1 (1,2) r1 contributes {(0,2),(1,1)} —
+      // (2,2) is r2. The instance cells themselves are NOT near (issue 113).
       final f = deducer(
         [NearObject(suspectId: 's1', objectId: 'o0', negated: false)],
-        objects: [chair],
+        objects: [chair0, chair1],
       ).filter();
-      expect(surviving(f, 's1'), {p(0, 0), p(0, 1), p(0, 2), p(1, 1)});
+      expect(surviving(f, 's1'), {p(0, 0), p(0, 2), p(1, 1)});
       final g = deducer(
         [NearObject(suspectId: 's1', objectId: 'o0', negated: true)],
-        objects: [chair],
+        objects: [chair0, chair1],
       ).filter();
-      expect(
-        surviving(g, 's1'),
-        all8.difference({p(0, 0), p(0, 1), p(0, 2), p(1, 1)}),
-      );
+      expect(surviving(g, 's1'), all8.difference({p(0, 0), p(0, 2), p(1, 1)}));
     });
 
-    test('SoleNearObject keeps the near cells for its guest and removes them '
-        'from every other guest', () {
+    test(
+      'NearObject with one instance keeps only its same-room neighbours',
+      () {
+        // Pre-113 this mask was the item cell plus ALL orthogonal neighbours;
+        // now the wall neighbours and the item's own cell stay out.
+        final f = deducer(
+          [NearObject(suspectId: 's1', objectId: 'o0', negated: false)],
+          objects: [chair0],
+        ).filter();
+        expect(surviving(f, 's1'), {p(0, 0)});
+        final g = deducer(
+          [NearObject(suspectId: 's1', objectId: 'o0', negated: true)],
+          objects: [chair0],
+        ).filter();
+        expect(surviving(g, 's1'), all8.difference({p(0, 0)}));
+      },
+    );
+
+    test('SoleNearObject keeps the near union for its guest and removes '
+        '(near union ∪ instance cells) from every other guest', () {
       final f = deducer(
         [SoleNearObject(suspectId: 's0', objectId: 'o0', negated: false)],
-        objects: [chair],
+        objects: [chair0, chair1],
       ).filter();
-      expect(surviving(f, 's0'), {p(0, 0), p(0, 1), p(0, 2), p(1, 1)});
-      expect(
-        surviving(f, 's1'),
-        all8.difference({p(0, 0), p(0, 1), p(0, 2), p(1, 1)}),
-      );
-      expect(
-        surviving(f, 's2'),
-        all8.difference({p(0, 0), p(0, 1), p(0, 2), p(1, 1)}),
-      );
+      expect(surviving(f, 's0'), {p(0, 0), p(0, 2), p(1, 1)});
+      final others = all8.difference({
+        p(0, 0),
+        p(0, 2),
+        p(1, 1), // near union
+        p(0, 1),
+        p(1, 2), // instance cells
+      });
+      expect(surviving(f, 's1'), others);
+      expect(surviving(f, 's2'), others);
+    });
+
+    test('BesideObject keeps the union of instance room masks; negated '
+        'removes it', () {
+      final f = deducer(
+        [BesideObject(suspectId: 's0', objectId: 'o0', negated: false)],
+        objects: [chair0, chair1],
+      ).filter();
+      // r0 ∪ r1 (both hold a chair), occupiable cells included.
+      expect(surviving(f, 's0'), {
+        p(0, 0), p(0, 1), p(1, 0), // r0
+        p(0, 2), p(1, 1), p(1, 2), // r1
+      });
+      final g = deducer(
+        [BesideObject(suspectId: 's0', objectId: 'o0', negated: true)],
+        objects: [chair0, chair1],
+      ).filter();
+      expect(surviving(g, 's0'), {p(2, 0), p(2, 1)});
     });
 
     test('negated SoleNearObject throws ArgumentError (never ships)', () {
       expect(
         () => deducer(
           [SoleNearObject(suspectId: 's0', objectId: 'o0', negated: true)],
-          objects: [chair],
+          objects: [chair0],
         ).filter(),
         throwsArgumentError,
       );

@@ -37,14 +37,22 @@ void main() {
             expect(clue.roomId, isNot(victimRoom), reason: reason);
           }
           // 2. positive item card for a victim's-room object — BesideObject
-          //    and the three object-cell kinds alike (issue #111).
+          //    and the three object-cell kinds alike (issue #111) — and,
+          //    per issue #113, none for the object's KIND at all: if any
+          //    instance of the kind stands in the victim's room, the kind
+          //    ships no positive card of any of the four types.
           if (!clue.negated &&
               (clue is BesideObject ||
                   clue is OnObject ||
                   clue is NearObject ||
                   clue is SoleNearObject)) {
+            final kind = c.objects
+                .firstWhere((o) => o.id == json['objectId'])
+                .kind;
             expect(
-              victimRoomObjectIds.contains(json['objectId']),
+              c.objects.any(
+                (o) => o.kind == kind && victimRoomObjectIds.contains(o.id),
+              ),
               isFalse,
               reason: reason,
             );
@@ -97,6 +105,17 @@ void main() {
                   clue is SoleNearObject)) {
             expect(
               victimRoomObjectIds.contains(clue.toJson()['objectId']),
+              isFalse,
+              reason: reason,
+            );
+            // Issue 113: the guard is type-level in the rebuilt pool too.
+            final kind = c.objects
+                .firstWhere((o) => o.id == clue.toJson()['objectId'])
+                .kind;
+            expect(
+              c.objects.any(
+                (o) => o.kind == kind && victimRoomObjectIds.contains(o.id),
+              ),
               isFalse,
               reason: reason,
             );
@@ -163,7 +182,12 @@ void main() {
     // smaller pool and different seeds ship the card): the sweep now
     // widens to standard 1..200 and hard 1..70; standard seeds 1..158 ship
     // none.
-    const pinnedExonerating = ['standard/159', 'hard/13', 'hard/35'];
+    // Re-measured 2026-11-28 for issue #113 (the negated pool is
+    // kind-level: per-kind BesideObject candidates, no suspect-pair
+    // negated row/col/beside, so the top-up draws from yet another
+    // candidate set): the same sweep re-derived the pins; standard/159
+    // still ships, the hard pins moved to 7/16.
+    const pinnedExonerating = ['standard/159', 'hard/7', 'hard/16'];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');

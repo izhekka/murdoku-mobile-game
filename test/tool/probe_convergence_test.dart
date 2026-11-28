@@ -42,11 +42,13 @@ void main() {
       // that table, the values also witness transcription drift in it
       // (the golden-digest literal-copy style). Re-pinned 2026-11-27 for
       // the issue-#93 interim configuration; re-measured 2026-11-28 for
-      // issue #111's pool change.
+      // issue #111's pool change and again for issue #113 (the
+      // attempt-0-only cross-difficulty equality is gone: dropped attempts
+      // now differ per difficulty, so each value is pinned on its own).
       expect(mapping['easy']![0], 0);
-      expect(mapping['easy']![4], 1951803668); // == standard/4 (attempt-0 map)
-      expect(mapping['standard']![4], 1951803668);
-      expect(mapping['hard']![60], 295270247);
+      expect(mapping['easy']![4], 1951803668);
+      expect(mapping['standard']![4], 595118777);
+      expect(mapping['hard']![60], 1778269306);
     });
 
     test('no pinned exhaust seam remains in the measured range (#62)', () {
@@ -54,10 +56,10 @@ void main() {
       // (§13 corridor seam, rethrow pinned via recovery tests). The
       // take-all per-type pool dissolved the corridor: hard/111 still
       // generates in window 0 (stored seeds re-measured 2026-11-28 for
-      // issue #111's pool change) alongside easy/111.
+      // issue #113's type-anchored pool) alongside easy/111.
       final at111 = measureMapping(start: 111, end: 111);
-      expect(at111['hard']![111], 2074270045);
-      expect(at111['easy']![111], 1237729143);
+      expect(at111['hard']![111], 1237729143);
+      expect(at111['easy']![111], 153551689);
     });
   });
 
@@ -180,18 +182,18 @@ void main() {
       // deliberate: independent of that file, the copies also witness drift
       // in it (the golden-digest literal-copy style; update in the same
       // change as any digest re-pin). Regenerated 2026-11-27 for the
-      // issue-#93 interim configuration.
+      // issue-#93 interim configuration; again 2026-11-28 for issue #113.
       expect(
         digestOf(generateCase(difficulty: Difficulty.easy, seed: 1)),
-        'f5550abd10168a97',
+        '85cbc5c98ae69151',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.hard, seed: 112)),
-        'cd5df795cf366db3',
+        '2421e6f10aa36ffa',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.standard, seed: 20261119)),
-        'bdabdb853f0f917b',
+        '437bc783988f3078',
       );
     });
 
@@ -264,16 +266,16 @@ void main() {
         expect(rows.length, 2);
         expect(rows[0].date, '2026-11-19');
         expect(rows[0].seed, 20261119);
-        expect(rows[0].digest, 'bdabdb853f0f917b');
+        expect(rows[0].digest, '437bc783988f3078');
         expect(rows[1].date, '2026-11-20');
         expect(rows[1].seed, 20261120);
-        expect(rows[1].digest, '309d07df497a0de2');
+        expect(rows[1].digest, 'aaf0f1e3dddd6303');
       },
     );
 
     test('an explicit single date prints the live digest (#72)', () {
       final rows = dailyRows(start: DateTime.utc(2026, 11, 19));
-      expect(rows.single.digest, 'bdabdb853f0f917b');
+      expect(rows.single.digest, '437bc783988f3078');
     });
 
     test('an explicit range is inclusive across a month boundary (#72)', () {
@@ -290,8 +292,8 @@ void main() {
       final rows = dailyRows(fromGolden: readGoldenEntries(goldenFileDefault));
       expect(
         formatDailyRows(rows),
-        '2026-11-19 20261119 -> bdabdb853f0f917b\n'
-        '2026-11-20 20261120 -> 309d07df497a0de2',
+        '2026-11-19 20261119 -> 437bc783988f3078\n'
+        '2026-11-20 20261120 -> aaf0f1e3dddd6303',
       );
     });
   });
@@ -317,7 +319,7 @@ void main() {
       final result = checkGolden(path);
       expect(
         result.drifted.single,
-        'drift easy/1 live=f5550abd10168a97 committed=deadbeefdeadbeef',
+        'drift easy/1 live=85cbc5c98ae69151 committed=deadbeefdeadbeef',
       );
       expect(result.ok, isEmpty);
     });
