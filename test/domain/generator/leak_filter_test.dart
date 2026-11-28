@@ -187,7 +187,10 @@ void main() {
     // negated row/col/beside, so the top-up draws from yet another
     // candidate set): the same sweep re-derived the pins; standard/159
     // still ships, the hard pins moved to 7/16.
-    const pinnedExonerating = ['standard/159', 'hard/7', 'hard/16'];
+    // Re-measured 2026-11-29 for issue #115 (hard 12 blocking items from
+    // 3-6 repeated kinds): hard/7 still ships; hard/16 no longer does and
+    // the sweep re-derived its place to hard/13. standard/159 stands.
+    const pinnedExonerating = ['standard/159', 'hard/7', 'hard/13'];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');

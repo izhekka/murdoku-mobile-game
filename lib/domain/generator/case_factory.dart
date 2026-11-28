@@ -60,7 +60,9 @@ const _retryBudget = 40;
 /// Re-pinned 2026-11-29 for issue #114 (ADR 0011: the fill and negated
 /// top-up skip cards entailed by the guest's own cards): stored pools
 /// regenerate on next load.
-const casePoolGeneratorTag = 4;
+/// Re-pinned 2026-11-29 for issue #115 (hard boards place 12 blocking
+/// items from 3-6 repeated kinds): stored pools regenerate on next load.
+const casePoolGeneratorTag = 5;
 
 /// The per-case cap on `DirectionClue` cards of any polarity (issue 111).
 /// Only the positive side can approach it — negated directions are not
@@ -321,12 +323,13 @@ List<ObjectDef>? _buildObjects(
     occupiableKinds,
     difficulty.occupiableCount,
   );
+  final blockingSequence = blockingSequenceFor(difficulty, rng, blockingKinds);
   _placeBlocking(
     objects,
     allCells,
     used,
     occupied,
-    blockingKinds,
+    blockingSequence,
     difficulty.objectCount,
   );
   if (objects.length < difficulty.objectCount) return null;
@@ -356,7 +359,61 @@ void _placeOccupiable(
   }
 }
 
-/// Blocking items next: only on cells no guest occupies.
+/// The blocking placement sequence for [difficulty] (issue #115): hard
+/// draws its per-kind repeated-kind sequence (every rng draw happens ONLY
+/// on this path); easy/standard keep today's one-slot-per-kind list so
+/// their rng streams — and byte-for-byte output — stay untouched.
+List<ObjectKind> blockingSequenceFor(
+  Difficulty difficulty,
+  Random rng,
+  List<ObjectKind> shuffledKinds,
+) {
+  if (difficulty == Difficulty.hard) {
+    return hardBlockingSequence(rng, shuffledKinds);
+  }
+  return shuffledKinds;
+}
+
+/// Per-kind counts for a hard board's blocking furniture (issue #115):
+/// every chosen kind starts at 2 slots and the remaining 12-2k slots go
+/// one per kind in kind order (wrapped). No kind can exceed 4 by
+/// construction — the wrapped rounds add at most ceil((12-2k)/k) <= 2 per
+/// kind for k >= 3 (k=3 -> 4+4+4, k=4 -> 3+3+3+3, k=5 -> 3+3+2+2+2,
+/// k=6 -> all 2s) — so there is deliberately no separate cap branch.
+Map<ObjectKind, int> hardBlockingCounts(List<ObjectKind> chosen) {
+  final counts = {for (final kind in chosen) kind: 2};
+  for (var i = chosen.length * 2; i < 12; i++) {
+    final kind = chosen[i % chosen.length];
+    counts[kind] = counts[kind]! + 1;
+  }
+  return counts;
+}
+
+/// The hard blocking placement sequence (issue #115): draws k in 3..6
+/// from [rng], keeps the first k entries of the already-shuffled
+/// sprite-backed kind list, and expands [hardBlockingCounts] into a
+/// placement order (kind order, count per kind). Every rng draw happens
+/// ONLY here, so the easy/standard streams keep their exact shape.
+List<ObjectKind> hardBlockingSequence(
+  Random rng,
+  List<ObjectKind> shuffledKinds,
+) {
+  final kindCount = 3 + rng.nextInt(4);
+  final chosen = shuffledKinds.sublist(0, kindCount);
+  final counts = hardBlockingCounts(chosen);
+  return [
+    for (final kind in chosen)
+      for (var i = 0; i < counts[kind]!; i++) kind,
+  ];
+}
+
+/// Blocking items next: only on cells no guest occupies. [kinds] holds one
+/// kind per blocking slot in placement order — easy/standard pass the
+/// shuffled kind list itself (each kind once: easy's slot indices 5..9
+/// never wrap the modulo, standard's 5..12 wrap once onto kinds[0] but
+/// every drawn index is still distinct), hard passes
+/// [hardBlockingSequence]'s repeated-kind expansion, whose 12 entries the
+/// consecutive slot indices consume exactly once.
 void _placeBlocking(
   List<ObjectDef> objects,
   List<Pos> allCells,

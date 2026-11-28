@@ -421,10 +421,11 @@ void main() {
       expect(b.toJson(), equals(a.toJson()));
       // The former multi-window corridor seed 375 (issue 45, measured
       // 2026-11-24: exhausts windows 0+1, recovers in window 2) also
-      // generates directly (stored seed re-measured 2026-11-28 for issue
-      // #113's type-anchored pool: 1927799047) — the stride machinery stands
-      // ready but is not needed.
-      expect(a.seed, 1927799047);
+      // generates directly (stored seed re-measured 2026-11-29 for issue
+      // #115's 12-blocking hard layout: 1840162272; the window-0 win moved
+      // to a different derived attempt under the new placement) — the
+      // stride machinery stands ready but is not needed.
+      expect(a.seed, 1840162272);
     },
   );
 }

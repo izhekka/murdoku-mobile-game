@@ -46,6 +46,10 @@ String digestCase(CaseData c) {
 /// top-up skip cards entailed by the guest's own cards — generator tag
 /// 4): 16 of 27 digests regenerate (the attempts whose picked set never
 /// gained an entailed card keep their digest), no exhausts.
+/// Re-pinned 2026-11-29 for issue #115 (hard boards place 12 blocking
+/// items from 3-6 repeated kinds — generator tag 5): exactly the 8 hard
+/// digests regenerate; every easy and standard entry re-measured
+/// byte-identical (the extra placement rng draws are hard-path only).
 const golden = {
   'easy/1': '7ca3fcfd4e03c396',
   'easy/101': '7b55693046d3ce79',
@@ -65,14 +69,14 @@ const golden = {
   'standard/129': 'e0dfc6115f9b78d7',
   'standard/20261119': '437bc783988f3078',
   'standard/20261120': 'a269172c7f14b4c8',
-  'hard/1': 'c71399543242ab32',
-  'hard/101': '2ded228d35e4748b',
-  'hard/201': 'f1e20a94bdbdfb9e',
-  'hard/301': '6204a8c5118ada4f',
-  'hard/401': '471189b5e96e5705',
-  'hard/11': 'a71dabeeb36a71c2',
-  'hard/112': 'ee8e9b558fdc50a1',
-  'hard/211': 'daad2556dd231eb7',
+  'hard/1': 'de3e24c61cea34aa',
+  'hard/101': '7174fe668f3dbd20',
+  'hard/201': 'e0778aa09fea61a3',
+  'hard/301': '691f1bd0684b3170',
+  'hard/401': '3c0059a2df13cd09',
+  'hard/11': 'ad761dc7c0de5588',
+  'hard/112': '909069a9475a23f1',
+  'hard/211': '83e0d0860f71ef83',
 };
 
 void main() {

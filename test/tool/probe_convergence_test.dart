@@ -45,10 +45,12 @@ void main() {
       // issue #111's pool change and again for issue #113 (the
       // attempt-0-only cross-difficulty equality is gone: dropped attempts
       // now differ per difficulty, so each value is pinned on its own).
+      // Re-measured 2026-11-29 for issue #115 (hard 12 blocking items,
+      // 3-6 repeated kinds): hard/60 moved; easy/standard stand.
       expect(mapping['easy']![0], 0);
       expect(mapping['easy']![4], 1951803668);
       expect(mapping['standard']![4], 595118777);
-      expect(mapping['hard']![60], 1778269306);
+      expect(mapping['hard']![60], 435328059);
     });
 
     test('no pinned exhaust seam remains in the measured range (#62)', () {
@@ -183,14 +185,16 @@ void main() {
       // in it (the golden-digest literal-copy style; update in the same
       // change as any digest re-pin). Regenerated 2026-11-27 for the
       // issue-#93 interim configuration; again 2026-11-28 for issue #113;
-      // again 2026-11-29 for issue #114 (ADR 0011 entailment skips).
+      // again 2026-11-29 for issue #114 (ADR 0011 entailment skips); again
+      // 2026-11-29 for issue #115 (hard 12 blocking items — the hard value
+      // moved, easy/standard re-measured byte-identical).
       expect(
         digestOf(generateCase(difficulty: Difficulty.easy, seed: 1)),
         '7ca3fcfd4e03c396',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.hard, seed: 112)),
-        'ee8e9b558fdc50a1',
+        '909069a9475a23f1',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.standard, seed: 20261119)),

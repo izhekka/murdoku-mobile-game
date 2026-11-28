@@ -57,11 +57,14 @@ extension DifficultyX on Difficulty {
     Difficulty.hard => 5,
   };
 
-  /// Furniture that blocks its cell.
+  /// Furniture that blocks its cell. Hard grew 9 -> 12 for issue #115:
+  /// the extra items come from repeated kinds (3-6 distinct kinds, every
+  /// present kind 2-4 times), which weakens the type-anchored item cards'
+  /// keep-masks and makes hard genuinely harder to deduce.
   int get blockingCount => switch (this) {
     Difficulty.easy => 5,
     Difficulty.standard => 8,
-    Difficulty.hard => 9,
+    Difficulty.hard => 12,
   };
 
   static Difficulty fromName(String name) =>
