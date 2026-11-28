@@ -60,7 +60,7 @@
       }
     }
   },
-  "clueInRoomNot": "— not in the {room}",
+  "clueInRoomNot": "— ~not~ in the {room}",
   "@clueInRoomNot": {
     "placeholders": {
       "room": {
@@ -76,7 +76,7 @@
       }
     }
   },
-  "clueSameRowNot": "— not in the same row as {target}",
+  "clueSameRowNot": "— ~not~ in the same row as {target}",
   "@clueSameRowNot": {
     "placeholders": {
       "target": {
@@ -92,7 +92,7 @@
       }
     }
   },
-  "clueSameColNot": "— not in the same column as {target}",
+  "clueSameColNot": "— ~not~ in the same column as {target}",
   "@clueSameColNot": {
     "placeholders": {
       "target": {
@@ -111,7 +111,7 @@
       }
     }
   },
-  "clueDirectionNot": "— not {direction} of {target}",
+  "clueDirectionNot": "— ~not~ {direction} of {target}",
   "@clueDirectionNot": {
     "placeholders": {
       "direction": {
@@ -130,7 +130,7 @@
       }
     }
   },
-  "clueBesideNot": "— not beside {target}",
+  "clueBesideNot": "— ~not~ beside {target}",
   "@clueBesideNot": {
     "placeholders": {
       "target": {
@@ -146,7 +146,7 @@
       }
     }
   },
-  "clueBesideObjectNot": "— not in the same room as the {object}",
+  "clueBesideObjectNot": "— ~not~ in the same room as the {object}",
   "@clueBesideObjectNot": {
     "placeholders": {
       "object": {

@@ -323,7 +323,7 @@ abstract class AppLocalizations {
   /// No description provided for @clueInRoomNot.
   ///
   /// In en, this message translates to:
-  /// **'— not in the {room}'**
+  /// **'— ~not~ in the {room}'**
   String clueInRoomNot(String room);
 
   /// No description provided for @clueSameRow.
@@ -335,7 +335,7 @@ abstract class AppLocalizations {
   /// No description provided for @clueSameRowNot.
   ///
   /// In en, this message translates to:
-  /// **'— not in the same row as {target}'**
+  /// **'— ~not~ in the same row as {target}'**
   String clueSameRowNot(String target);
 
   /// No description provided for @clueSameCol.
@@ -347,7 +347,7 @@ abstract class AppLocalizations {
   /// No description provided for @clueSameColNot.
   ///
   /// In en, this message translates to:
-  /// **'— not in the same column as {target}'**
+  /// **'— ~not~ in the same column as {target}'**
   String clueSameColNot(String target);
 
   /// No description provided for @clueDirection.
@@ -359,7 +359,7 @@ abstract class AppLocalizations {
   /// No description provided for @clueDirectionNot.
   ///
   /// In en, this message translates to:
-  /// **'— not {direction} of {target}'**
+  /// **'— ~not~ {direction} of {target}'**
   String clueDirectionNot(String direction, String target);
 
   /// No description provided for @clueBeside.
@@ -371,7 +371,7 @@ abstract class AppLocalizations {
   /// No description provided for @clueBesideNot.
   ///
   /// In en, this message translates to:
-  /// **'— not beside {target}'**
+  /// **'— ~not~ beside {target}'**
   String clueBesideNot(String target);
 
   /// No description provided for @clueBesideObject.
@@ -383,7 +383,7 @@ abstract class AppLocalizations {
   /// No description provided for @clueBesideObjectNot.
   ///
   /// In en, this message translates to:
-  /// **'— not in the same room as the {object}'**
+  /// **'— ~not~ in the same room as the {object}'**
   String clueBesideObjectNot(String object);
 
   /// No description provided for @clueOnObject.

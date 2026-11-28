@@ -128,7 +128,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clueInRoomNot(String room) {
-    return '— not in the $room';
+    return '— ~not~ in the $room';
   }
 
   @override
@@ -138,7 +138,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clueSameRowNot(String target) {
-    return '— not in the same row as $target';
+    return '— ~not~ in the same row as $target';
   }
 
   @override
@@ -148,7 +148,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clueSameColNot(String target) {
-    return '— not in the same column as $target';
+    return '— ~not~ in the same column as $target';
   }
 
   @override
@@ -158,7 +158,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clueDirectionNot(String direction, String target) {
-    return '— not $direction of $target';
+    return '— ~not~ $direction of $target';
   }
 
   @override
@@ -168,7 +168,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clueBesideNot(String target) {
-    return '— not beside $target';
+    return '— ~not~ beside $target';
   }
 
   @override
@@ -178,7 +178,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clueBesideObjectNot(String object) {
-    return '— not in the same room as the $object';
+    return '— ~not~ in the same room as the $object';
   }
 
   @override

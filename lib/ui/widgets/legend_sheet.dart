@@ -30,6 +30,36 @@ class LegendSheet extends StatelessWidget {
     final cartoon = tokens != null && tokens.isCartoon;
     final roomColors = _roomColors(cartoon, tokens, g);
     final scheme = Theme.of(context).colorScheme;
+    final roomsColumn = Column(
+      key: const Key('legend_rooms'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            l10n.legendRooms,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        ..._roomTiles(l10n, names, cartoon, tokens, scheme, roomColors),
+      ],
+    );
+    final itemsColumn = Column(
+      key: const Key('legend_items'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            l10n.legendItems,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        ..._itemTiles(context, l10n, names),
+      ],
+    );
 
     return SafeArea(
       child: Padding(
@@ -46,69 +76,35 @@ class LegendSheet extends StatelessWidget {
             const SizedBox(height: 12),
             Flexible(
               child: SingleChildScrollView(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    // Issue 109: same wide breakpoint as the game screen —
-                    // landscape shows the rooms column left of the items
-                    // column; portrait keeps today's stacked order.
-                    final roomsColumn = Column(
-                      key: const Key('legend_rooms'),
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            l10n.legendRooms,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        ..._roomTiles(
-                          l10n,
-                          names,
-                          cartoon,
-                          tokens,
-                          scheme,
-                          roomColors,
-                        ),
-                      ],
-                    );
-                    final itemsColumn = Column(
-                      key: const Key('legend_items'),
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            l10n.legendItems,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        ..._itemTiles(context, l10n, names),
-                      ],
-                    );
-                    if (constraints.maxWidth >= 600) {
-                      return Row(
+                // Issue 112: the split follows the device orientation, not a
+                // width threshold. Inside this sheet a width gate misfires:
+                // Material 3 caps bottom sheets at 640 logical px, and real
+                // safe-area insets shrink the inner width from there — on a
+                // 932-px-wide landscape screen it landed just under the old
+                // 600 gate and the columns stacked (the bare harness measures
+                // 608; only the width-capped host test reproduces it). The
+                // orientation gate is width-independent. Landscape shows the
+                // rooms column left of the items column; portrait keeps the
+                // stacked order.
+                child:
+                    MediaQuery.orientationOf(context) == Orientation.landscape
+                    ? Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(child: roomsColumn),
                           const SizedBox(width: 16),
                           Expanded(child: itemsColumn),
                         ],
-                      );
-                    }
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        roomsColumn,
-                        const SizedBox(height: 8),
-                        itemsColumn,
-                      ],
-                    );
-                  },
-                ),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          roomsColumn,
+                          const SizedBox(height: 8),
+                          itemsColumn,
+                        ],
+                      ),
               ),
             ),
           ],
@@ -123,8 +119,9 @@ class LegendSheet extends StatelessWidget {
       ? List.generate(g, (i) => tokens!.roomTints[i % tokens.roomTints.length])
       : AppTheme.roomColors(g);
 
-  /// One compact numbered-swatch row per room, in board order (issue 109:
-  /// ~28px rows instead of ~56px ListTiles, same content).
+  /// One compact numbered-swatch row per room, in board order (issue 109
+  /// compaction; issue 112 raises the row gap to 6px for readability,
+  /// superseding #109's ~<=44px row cap).
   List<Widget> _roomTiles(
     AppLocalizations l10n,
     NameForms names,
@@ -136,7 +133,7 @@ class LegendSheet extends StatelessWidget {
     for (var i = 0; i < caseData.rooms.length; i++)
       Padding(
         key: ValueKey('legend_room_$i'),
-        padding: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
             _roomSwatch(i, cartoon, tokens, scheme, roomColors),
@@ -193,11 +190,12 @@ class LegendSheet extends StatelessWidget {
     for (final kind in _seenKinds())
       Padding(
         key: ValueKey('legend_item_${kind.name}'),
-        padding: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
-            // 28 keeps the sprite's 1.35 paint box at ~38px so the two-line
-            // row stays <= 44px (issue 109 compaction).
+            // Sprite size stays at the issue-109 compaction value; issue 112
+            // lifted the ~<=44px row cap (readability wins), so the 1.35
+            // paint box (~38px) may grow the row past it.
             ItemSprite(kind: kind, size: 28),
             const SizedBox(width: 8),
             Expanded(

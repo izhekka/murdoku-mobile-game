@@ -75,16 +75,18 @@ void main() {
       ]);
     });
 
-    testWidgets('en negated InRoom: "not in the" prefix still chips the room', (
-      tester,
-    ) async {
+    testWidgets('en negated InRoom: the "not" segment precedes the " in the " '
+        'prefix, room still chips (issue 112)', (tester) async {
       final (l10n, names) = await l10nFor(tester, const Locale('en'));
       const clue = InRoom(suspectId: 's0', roomId: 'r0', negated: true);
-      expect(shapeOf(describeClueSegments(clue, fixture, l10n, names)), const [
+      final segments = describeClueSegments(clue, fixture, l10n, names);
+      expect(shapeOf(segments), const [
         ('— ', null),
-        ('not in the ', null),
+        ('not', null),
+        (' in the ', null),
         ('Hall', 0),
       ]);
+      expect(segments.whereType<NotClueSegment>().single.text, 'not');
     });
 
     testWidgets('ru positive InRoom: no prefix segment, full prep phrase', (
@@ -109,10 +111,13 @@ void main() {
         isA<SameRow>(),
         reason: 'premise: the second clue is SameRow',
       );
-      expect(shapeOf(describeClueSegments(clue, fixture, l10n, names)), const [
+      final segments = describeClueSegments(clue, fixture, l10n, names);
+      expect(shapeOf(segments), const [
         ('— ', null),
-        ('not in the same row as the victim', null),
+        ('not', null),
+        (' in the same row as the victim', null),
       ]);
+      expect(segments.whereType<NotClueSegment>().single.text, 'not');
     });
 
     testWidgets('roomIndex follows caseData.rooms order (fixture r3 -> 3)', (

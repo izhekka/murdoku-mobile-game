@@ -80,6 +80,13 @@ final class RoomClueSegment extends ClueSegment {
   const RoomClueSegment(super.text, this.roomIndex);
 }
 
+/// The negation word of a negated sentence (issue 112): the arb `*Not`
+/// templates mark it with `~...~`, the segment builder splits it out, and it
+/// renders bold + the skin's danger accent (mockup variant 2).
+final class NotClueSegment extends ClueSegment {
+  const NotClueSegment(super.text);
+}
+
 /// The InRoom sentence split: dash, optional plain prefix, the room segment
 /// at [roomIndex], optional trailing plain — or null when [room] does not
 /// occur in [plain] (defensive fallback to the plain segments).
@@ -100,37 +107,118 @@ List<ClueSegment>? _roomSentenceSegments(
   ];
 }
 
+/// The `~...~` negation markers in the arb `*Not` templates (issue 112):
+/// translators mark the negation word; the segment builder turns the marked
+/// region into a [NotClueSegment] and every rendered string sees the markers
+/// stripped. No per-locale word list lives in Dart.
+const String _notMarker = '~';
+
+/// (start, end) of the marked negation word in marker-stripped coordinates,
+/// or null when [marked] carries no complete marker pair.
+(int, int)? _markedNotRange(String marked) {
+  final start = marked.indexOf(_notMarker);
+  if (start < 0) return null;
+  final end = marked.indexOf(_notMarker, start + 1);
+  if (end < 0) return null;
+  return (start, end - 1);
+}
+
+/// The plain form of a template result: negation markers removed.
+String _stripNotMarkers(String marked) => marked.split(_notMarker).join();
+
+/// Splices the plain segments at the negation word's [start]/[end] (plain
+/// coordinates): the covered piece of each [PlainClueSegment] becomes a
+/// [NotClueSegment] between a plain prefix/suffix. Segments join back to the
+/// plain sentence losslessly before and after the splice.
+List<ClueSegment> _spliceNotSegment(
+  List<ClueSegment> segments,
+  int start,
+  int end,
+) {
+  final spliced = <ClueSegment>[];
+  var offset = 0;
+  for (final segment in segments) {
+    spliced.addAll(_segmentPieces(segment, offset, start, end));
+    offset += segment.text.length;
+  }
+  return spliced;
+}
+
+/// The pieces of [segment] (starting at plain offset [s]) at the negation
+/// range [start, end): the segment itself when it is not plain text or does
+/// not overlap the range; otherwise its negation word split out.
+List<ClueSegment> _segmentPieces(
+  ClueSegment segment,
+  int s,
+  int start,
+  int end,
+) {
+  final e = s + segment.text.length;
+  if (segment is! PlainClueSegment || e <= start || s >= end) {
+    return [segment];
+  }
+  return _plainPieces(segment.text, s, start, math.min(end, e));
+}
+
+/// An overlapping plain segment split around the negation word: the plain
+/// prefix (when the segment starts before the word), the word, and the plain
+/// suffix (when the segment ends after it).
+List<ClueSegment> _plainPieces(String text, int s, int start, int end) => [
+  if (start > s) PlainClueSegment(text.substring(0, start - s)),
+  NotClueSegment(text.substring(start - s, end - s)),
+  if (end < s + text.length) PlainClueSegment(text.substring(end - s)),
+];
+
 /// The clue sentence as inline segments (issue 104): [DashClueSegment] first
 /// (every template starts with the dash), then — for InRoom sentences only —
-/// the plain prefix (ru '' / en 'in the ' / negated 'не '/'not in the '), the
-/// [RoomClueSegment] (full prepositional phrase in ru, bare name in en) and
-/// the trailing plain segment; every other clue kind is dash + one plain
-/// segment. Derived from the `describeClue` template result by locating the
-/// room phrase — no arb wording is duplicated here, so template edits keep
-/// the split correct.
+/// the plain prefix, the [RoomClueSegment] (full prepositional phrase in ru,
+/// bare name in en) and the trailing plain segment; every other clue kind is
+/// dash + one plain segment. Issue 112: a negated template's `~`-marked
+/// negation word is spliced out as a [NotClueSegment]. Derived from the
+/// `describeClue` template result by locating the room phrase and the
+/// markers — no arb wording is duplicated here, so template edits keep the
+/// split correct.
 List<ClueSegment> describeClueSegments(
   Clue clue,
   CaseData c,
   AppLocalizations l10n,
   NameForms names,
 ) {
-  final plain = describeClue(clue, c, l10n, names);
+  final marked = _describeClueTemplate(clue, c, l10n, names);
+  final segments = _chipSegments(clue, _stripNotMarkers(marked), c, names);
+  final notRange = _markedNotRange(marked);
+  return notRange == null
+      ? segments
+      : _spliceNotSegment(segments, notRange.$1, notRange.$2);
+}
+
+/// The pre-splice segments: dash + one plain segment, or the InRoom chip
+/// split when the room phrase occurs in the plain sentence (defensive
+/// fallback to dash + plain when it does not).
+List<ClueSegment> _chipSegments(
+  Clue clue,
+  String plain,
+  CaseData c,
+  NameForms names,
+) {
   final dashLen = plain.startsWith(_clueDash) ? _clueDash.length : 0;
   if (clue is InRoom) {
-    final room = names.roomPrep(clue.roomId);
-    final segments = _roomSentenceSegments(
-      plain,
-      dashLen,
-      room,
-      c.rooms.indexWhere((r) => r.id == clue.roomId),
-    );
-    if (segments != null) return segments;
+    return _roomSentenceSegments(
+          plain,
+          dashLen,
+          names.roomPrep(clue.roomId),
+          c.rooms.indexWhere((r) => r.id == clue.roomId),
+        ) ??
+        _dashPlainSegments(plain, dashLen);
   }
-  return [
-    if (dashLen > 0) DashClueSegment(_clueDash),
-    PlainClueSegment(plain.substring(dashLen)),
-  ];
+  return _dashPlainSegments(plain, dashLen);
 }
+
+/// Dash + one plain segment: the split every non-InRoom sentence takes.
+List<ClueSegment> _dashPlainSegments(String plain, int dashLen) => [
+  if (dashLen > 0) DashClueSegment(_clueDash),
+  PlainClueSegment(plain.substring(dashLen)),
+];
 
 /// The room chip's painted background (issue 104): cartoon skins fill with
 /// the room's board tint (the board's own room color, indexed like the
@@ -192,42 +280,68 @@ const EdgeInsets clueChipPadding = EdgeInsets.symmetric(
   vertical: 2,
 );
 
+/// The negation accent (issue 112): the skin's danger token; classic's
+/// danger token IS `scheme.error` (a null scope renders classic).
+Color clueNotAccent(SkinTokens? tokens, ColorScheme scheme) =>
+    tokens?.dangerColor ?? scheme.error;
+
 /// The inline span tree for one clue sentence (issue 104): the dash span at
 /// [dashScale] x the sentence font size, the plain spans at [sentenceStyle],
-/// and one rounded room chip WidgetSpan per room segment — filled with the
+/// one rounded room chip WidgetSpan per room segment — filled with the
 /// room's board tint ([tokens] null or non-cartoon selects the classic
 /// legend-swatch alpha over [cardSurface]) and labeled in the tint-derived
-/// AA ink. The row-height math builds this same tree, so measured heights
+/// AA ink — and, issue 112, the negation word bold at the [notColor] danger
+/// accent. The row-height math builds this same tree, so measured heights
 /// match the rendered heights.
 TextSpan clueSentenceSpan(
   List<ClueSegment> segments, {
   required TextStyle sentenceStyle,
   required SkinTokens? tokens,
   required Color cardSurface,
+  required Color notColor,
   double dashScale = clueDashFontScale,
 }) => TextSpan(
   children: [
     for (final segment in segments)
-      switch (segment) {
-        DashClueSegment(:final text) => _dashSpan(
-          text,
-          sentenceStyle,
-          dashScale,
-        ),
-        PlainClueSegment(:final text) => TextSpan(
-          text: text,
-          style: sentenceStyle,
-        ),
-        RoomClueSegment(:final text, :final roomIndex) => _roomChipSpan(
-          text,
-          roomIndex,
-          sentenceStyle,
-          tokens,
-          cardSurface,
-        ),
-      },
+      _segmentSpan(
+        segment,
+        sentenceStyle,
+        tokens,
+        cardSurface,
+        notColor,
+        dashScale,
+      ),
   ],
 );
+
+/// The span for one segment (issue 104/112): the room phrase as a rounded
+/// chip WidgetSpan ([_roomChipSpan]); the dash at [dashScale] x the sentence
+/// font size; the negation word bold at the [notColor] danger accent (mockup
+/// variant 2 — reads as the game's ✕-exclusion semantics); plain text at the
+/// sentence style. Every sealed subtype is enumerated — a new ClueSegment
+/// subtype fails compilation here instead of silently rendering plain.
+InlineSpan _segmentSpan(
+  ClueSegment segment,
+  TextStyle sentenceStyle,
+  SkinTokens? tokens,
+  Color cardSurface,
+  Color notColor,
+  double dashScale,
+) => switch (segment) {
+  RoomClueSegment(:final text, :final roomIndex) => _roomChipSpan(
+    text,
+    roomIndex,
+    sentenceStyle,
+    tokens,
+    cardSurface,
+  ),
+  DashClueSegment(:final text) => _dashSpan(text, sentenceStyle, dashScale),
+  NotClueSegment(:final text) => TextSpan(
+    text: text,
+    style: sentenceStyle.copyWith(fontWeight: FontWeight.bold, color: notColor),
+  ),
+  PlainClueSegment(:final text) => TextSpan(text: text, style: sentenceStyle),
+};
 
 /// The sentence's leading dash at [dashScale] x the sentence font size
 /// (issue 104).
@@ -276,13 +390,25 @@ InlineSpan _roomChipSpan(
   );
 }
 
-/// Pure clue -> sentence rendering per the spec's wording table (positive and
-/// negated forms). [names] resolves locale- and grammar-appropriate forms:
+/// The plain clue sentence (positive and negated forms) — the Semantics
+/// label's and every plain-text consumer's source; issue 112's `~` negation
+/// markers are stripped here. See [_describeClueTemplate] for the raw
+/// template dispatch.
+String describeClue(
+  Clue clue,
+  CaseData c,
+  AppLocalizations l10n,
+  NameForms names,
+) => _stripNotMarkers(_describeClueTemplate(clue, c, l10n, names));
+
+/// The raw template dispatch per the spec's wording table (positive and
+/// negated forms): negated templates may carry issue 112's `~` negation
+/// markers. [names] resolves locale- and grammar-appropriate forms:
 /// genitive for direction/beside targets, nominative for same-row/col
 /// targets, full prepositional room phrases in ru. The card owner's name is
 /// never in the sentence (issue 89) — the card header and the Semantics
 /// label carry it.
-String describeClue(
+String _describeClueTemplate(
   Clue clue,
   CaseData c,
   AppLocalizations l10n,
@@ -798,6 +924,8 @@ class SuspectPanel extends StatelessWidget {
     final cardSurface = tokens != null && tokens.isCartoon
         ? tokens.card.background
         : theme.colorScheme.surfaceContainerHighest;
+    // The negation accent (issue 112) the measurement spans carry.
+    final notColor = clueNotAccent(tokens, theme.colorScheme);
     // Card insets: 4 outer padding + 8 container padding + border per side.
     final textWidth = math.max(cardWidth - 2 * (4 + 8 + borderWidth), 1.0);
     // The name row's text width: avatar (24) plus its 6px gap. The placed
@@ -826,6 +954,7 @@ class SuspectPanel extends StatelessWidget {
         textWidth,
         tokens: tokens,
         cardSurface: cardSurface,
+        notColor: notColor,
       );
       // 2 * (4 outer padding + 8 container padding + border) + name row
       // (the 24dp avatar floors its height) + 4 gap + clue text block.
@@ -849,6 +978,7 @@ class SuspectPanel extends StatelessWidget {
     double textWidth, {
     required SkinTokens? tokens,
     required Color cardSurface,
+    required Color notColor,
   }) {
     if (sentenceSegments.isEmpty) return 0.0;
     if (chip == null) {
@@ -860,6 +990,7 @@ class SuspectPanel extends StatelessWidget {
         textWidth,
         tokens: tokens,
         cardSurface: cardSurface,
+        notColor: notColor,
       );
     }
     return _measureChipBlock(
@@ -871,6 +1002,7 @@ class SuspectPanel extends StatelessWidget {
       textWidth,
       tokens: tokens,
       cardSurface: cardSurface,
+      notColor: notColor,
     );
   }
 
@@ -884,6 +1016,7 @@ class SuspectPanel extends StatelessWidget {
     double textWidth, {
     required SkinTokens? tokens,
     required Color cardSurface,
+    required Color notColor,
   }) {
     // The root carries the sentence style so the newline separators inherit
     // exactly what the rendered Text.rich's root gives them (issue 104).
@@ -897,6 +1030,7 @@ class SuspectPanel extends StatelessWidget {
             sentenceStyle: sentenceStyle,
             tokens: tokens,
             cardSurface: cardSurface,
+            notColor: notColor,
           ),
         ],
       ],
@@ -923,6 +1057,7 @@ class SuspectPanel extends StatelessWidget {
     double textWidth, {
     required SkinTokens? tokens,
     required Color cardSurface,
+    required Color notColor,
   }) {
     var clueHeight = 0.0;
     for (var i = 0; i < sentenceSegments.length; i++) {
@@ -933,6 +1068,7 @@ class SuspectPanel extends StatelessWidget {
           sentenceStyle: sentenceStyle,
           tokens: tokens,
           cardSurface: cardSurface,
+          notColor: notColor,
         ),
         _placeholderSizes(
           sentenceSegments[i],
@@ -1237,6 +1373,10 @@ class _SuspectCard extends StatelessWidget {
               sentenceStyle: sentenceStyle,
               tokens: SkinScope.maybeOf(context),
               cardSurface: cardSurface,
+              notColor: clueNotAccent(
+                SkinScope.maybeOf(context),
+                Theme.of(context).colorScheme,
+              ),
             ),
             style: sentenceStyle,
           ),
@@ -1261,6 +1401,10 @@ class _SuspectCard extends StatelessWidget {
               sentenceStyle: sentenceStyle,
               tokens: SkinScope.maybeOf(context),
               cardSurface: cardSurface,
+              notColor: clueNotAccent(
+                SkinScope.maybeOf(context),
+                Theme.of(context).colorScheme,
+              ),
             ),
             style: sentenceStyle,
           ),
@@ -1283,6 +1427,10 @@ class _SuspectCard extends StatelessWidget {
           sentenceStyle: sentenceStyle,
           tokens: SkinScope.maybeOf(context),
           cardSurface: cardSurface,
+          notColor: clueNotAccent(
+            SkinScope.maybeOf(context),
+            Theme.of(context).colorScheme,
+          ),
         ),
       ],
     ],

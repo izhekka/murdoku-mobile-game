@@ -307,6 +307,7 @@ void main() {
                       ),
                       tokens: stickerTokens,
                       cardSurface: stickerTokens.card.background,
+                      notColor: stickerTokens.dangerColor,
                       dashScale: dashScale,
                     ),
                   ),
