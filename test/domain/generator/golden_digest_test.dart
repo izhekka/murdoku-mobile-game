@@ -50,6 +50,12 @@ String digestCase(CaseData c) {
 /// items from 3-6 repeated kinds — generator tag 5): exactly the 8 hard
 /// digests regenerate; every easy and standard entry re-measured
 /// byte-identical (the extra placement rng draws are hard-path only).
+/// Re-pinned 2026-11-29 for issue #116 (ADR 0012: the minimize, coverage,
+/// fill and negated top-up sites skip negated room cards the picked set
+/// plus the visible map already force — generator tag 6): 9 of 27 digests
+/// regenerate — standard/1, /101, /201, /211 and hard/101, /301, /401,
+/// /112, /211; easy, the two daily-date entries and all other entries
+/// re-measured byte-identical, no exhausts.
 const golden = {
   'easy/1': '7ca3fcfd4e03c396',
   'easy/101': '7b55693046d3ce79',
@@ -59,24 +65,24 @@ const golden = {
   'easy/17': 'fa3d89805cb3d924',
   'easy/23': '4ea9125a7e0d7c6d',
   'easy/29': '41fc10e39cba7a99',
-  'standard/1': '0875c20deb16cc86',
-  'standard/101': 'd0bb4d16829acfe5',
-  'standard/201': '964f50946fb15b26',
+  'standard/1': 'a0ee019c4f4c086d',
+  'standard/101': '8ac9d39454676e8c',
+  'standard/201': '34e62cf856e74eab',
   'standard/301': 'b1e8c2283ca9b3dc',
   'standard/11': '5adda96d287ee572',
-  'standard/211': 'a8a15f91261257b1',
+  'standard/211': 'cdf98fe193c8a258',
   'standard/123': '66a05126803b1a98',
   'standard/129': 'e0dfc6115f9b78d7',
   'standard/20261119': '437bc783988f3078',
   'standard/20261120': 'a269172c7f14b4c8',
   'hard/1': 'de3e24c61cea34aa',
-  'hard/101': '7174fe668f3dbd20',
+  'hard/101': '92da33b25598308f',
   'hard/201': 'e0778aa09fea61a3',
-  'hard/301': '691f1bd0684b3170',
-  'hard/401': '3c0059a2df13cd09',
+  'hard/301': '65f5ea5ede1a976e',
+  'hard/401': 'ca181a15a56fdd5e',
   'hard/11': 'ad761dc7c0de5588',
-  'hard/112': '909069a9475a23f1',
-  'hard/211': '83e0d0860f71ef83',
+  'hard/112': '62c50f95ec46cdfd',
+  'hard/211': '850caf25a22667f2',
 };
 
 void main() {

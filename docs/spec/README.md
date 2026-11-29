@@ -72,5 +72,6 @@ itself.
 | 0009 | Object clue kinds and the direction-card cap | 2026-11-28 | accepted |
 | 0010 | Object cards mean the item type | 2026-11-28 | accepted |
 | 0011 | No card entailed by the guest's own cards | 2026-11-29 | accepted |
+| 0012 | No card entailed by picked cards plus the visible map | 2026-11-29 | accepted |
 
 Scope narrowed 2026-11-22: non-architecture records 0001–0003 and 0005–0007 were removed — recoverable from git history.

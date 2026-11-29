@@ -31,12 +31,21 @@ Pos p(int row, int col) => (row: row, col: col);
 
 final CaseData fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
 
-/// Standard cases always carry a negated clue (issue #10 caps it at 1);
-/// issue 16 proves the negated clue template renders on the real game
+/// Issue 16 proves the negated clue template renders on the real game
 /// screen, not just in hand-built suspect-panel fixtures.
+///
+/// The standard difficulty's fixture seed. Re-pinned 2026-11-29 for issue
+/// #116 (ADR 0012 skips restructured the standard clue sets: seed 3 no
+/// longer ships a negated card). Seed 19 ships one, with a negated InRoom
+/// card first for the issue-16 test, its first guest off the last column
+/// and another guest on the last column for the issue-19/22 geometry
+/// proofs. Shared by every standard pumpGame / startNewCase below so the
+/// helpers and the assertions read one case.
+const standardFixtureSeed = 19;
+
 final CaseData standardCase = generateCase(
   difficulty: Difficulty.standard,
-  seed: 3,
+  seed: standardFixtureSeed,
 );
 
 /// The case actually in play, read live from the game controller
@@ -1179,7 +1188,11 @@ void main() {
   testWidgets('a negated clue renders on the game screen (issue 16)', (
     tester,
   ) async {
-    await pumpGame(tester, difficulty: Difficulty.standard);
+    await pumpGame(
+      tester,
+      difficulty: Difficulty.standard,
+      seed: standardFixtureSeed,
+    );
     final l10n = l10nOf(tester);
     final names = NameForms.forLocale(l10n.localeName, standardCase);
 
@@ -1303,7 +1316,11 @@ void main() {
   testWidgets(
     'tap helpers place into the cell of the case pumpGame started (issue 19)',
     (tester) async {
-      await pumpGame(tester, difficulty: Difficulty.standard);
+      await pumpGame(
+        tester,
+        difficulty: Difficulty.standard,
+        seed: standardFixtureSeed,
+      );
       final notifier = container.read(gameControllerProvider.notifier);
 
       // placeFirstGuest must drive the started case's first solution guest,
@@ -1343,7 +1360,7 @@ void main() {
       // case, not a snapshot taken when pumpGame ran.
       container
           .read(gameControllerProvider.notifier)
-          .startNewCase(Difficulty.standard, seed: 3);
+          .startNewCase(Difficulty.standard, seed: standardFixtureSeed);
       await tester.pumpAndSettle();
 
       await placeFirstGuest(tester);

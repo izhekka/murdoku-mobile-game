@@ -21,6 +21,16 @@ void main() {
   ObjectKind kindOf(CaseData c, String objectId) =>
       c.objects.firstWhere((o) => o.id == objectId).kind;
 
+  /// The [objectId] when [clue] names an object (either polarity), null
+  /// otherwise (issue #116: the entailed-pair counters read anchored kinds).
+  String? objectIdOf(Clue clue) => switch (clue) {
+    OnObject(:final objectId) => objectId,
+    NearObject(:final objectId) => objectId,
+    SoleNearObject(:final objectId) => objectId,
+    BesideObject(:final objectId) => objectId,
+    _ => null,
+  };
+
   for (final difficulty in Difficulty.values) {
     test('clue mix obeys the direction cap and the card rules '
         '($difficulty, issue #111)', () {
@@ -31,6 +41,10 @@ void main() {
       // victim-targeted negated SameRow; easy never ships a negated card
       // (its cap is 0), so the counter pins standard/hard only.
       final seenNegated = <String>{};
+      // Issue #116: the informative negated room cards (not forced by any
+      // visible fact) must survive the map-aware skip rules — a sweep
+      // total of 0 would mean the skip over-blocked.
+      var negatedRoomCardsTotal = 0;
       for (var seed = 1; seed <= 100; seed++) {
         final c = generateCase(difficulty: difficulty, seed: seed);
         final victimRoom = roomOf(c.rooms, c.victimPos)!;
@@ -205,6 +219,78 @@ void main() {
               '$difficulty seed $seed ships near and sole-near cards for '
               'the same (guest, kind)',
         );
+        // Issue #116 / ADR 0012: no shipped negated InRoom card may restate
+        // what the picked cards plus the visible map already force. Three
+        // counters, each expected 0 (before the fix: standard 13 / 0 / 13,
+        // hard 56 / 4 / 41 per 100 cases): the guest's own item-anchored
+        // positive card whose kind is ABSENT from the negated room; the
+        // guest's negated BesideObject whose kind IS PRESENT there; and
+        // another guest's positive InRoom for that room (one guest per
+        // room). The informative class stays: the sweep-level
+        // negatedRoomCards counter below must remain nonzero wherever the
+        // negated cap allows them.
+        var itemKindAbsent = 0;
+        var negatedBesidePresent = 0;
+        var otherRoomCard = 0;
+        negatedRoomCardsTotal += c.clues
+            .where((cl) => cl is InRoom && cl.negated)
+            .length;
+        for (final card in c.clues) {
+          if (card is! InRoom || !card.negated) continue;
+          for (final anchored in c.clues) {
+            final id = objectIdOf(anchored);
+            if (anchored.suspectId != card.suspectId || id == null) continue;
+            final holds = c.objects.any(
+              (o) =>
+                  o.kind == kindOf(c, id) &&
+                  roomOf(c.rooms, o.pos) == card.roomId,
+            );
+            if (!anchored.negated && !holds) {
+              itemKindAbsent++;
+              break;
+            }
+          }
+          final besidePresent = c.clues.any(
+            (anchored) =>
+                anchored is BesideObject &&
+                anchored.negated &&
+                anchored.suspectId == card.suspectId &&
+                c.objects.any(
+                  (o) =>
+                      o.kind == kindOf(c, anchored.objectId) &&
+                      roomOf(c.rooms, o.pos) == card.roomId,
+                ),
+          );
+          if (besidePresent) negatedBesidePresent++;
+          final roomHeld = c.clues.any(
+            (anchored) =>
+                anchored is InRoom &&
+                !anchored.negated &&
+                anchored.roomId == card.roomId,
+          );
+          if (roomHeld) otherRoomCard++;
+        }
+        expect(
+          itemKindAbsent,
+          0,
+          reason:
+              '$difficulty seed $seed ships a negated InRoom card '
+              'forced by the guest\'s own item card plus the map',
+        );
+        expect(
+          negatedBesidePresent,
+          0,
+          reason:
+              '$difficulty seed $seed ships a negated InRoom card '
+              'forced by the guest\'s own negated BesideObject',
+        );
+        expect(
+          otherRoomCard,
+          0,
+          reason:
+              '$difficulty seed $seed ships a negated InRoom card '
+              'forced by another guest\'s positive InRoom for the room',
+        );
         // Issue 113 pool rules: the rebuilt pool carries no tautology or
         // dead classes, and the kind-level dedup holds.
         final pool = cluePoolFor(c);
@@ -288,6 +374,13 @@ void main() {
           reason:
               '$difficulty sweep never shipped all kept negated classes; '
               'seen: $seenNegated',
+        );
+        expect(
+          negatedRoomCardsTotal,
+          greaterThan(0),
+          reason:
+              '$difficulty sweep shipped no informative negated '
+              'InRoom card (over-aggressive skip)',
         );
       }
     });

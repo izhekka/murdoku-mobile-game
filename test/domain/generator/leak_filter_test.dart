@@ -146,7 +146,7 @@ void main() {
     final pruned = <Clue>[
       const InRoom(suspectId: 's1', roomId: 'r0', negated: false),
     ];
-    final covered = ensureCoverage(pruned, pool, suspects);
+    final covered = ensureCoverage(pruned, pool, suspects, const [], const []);
     expect(covered, isNotNull);
     expect(
       covered!.where((cl) => cl.suspectId == 's1').length,
@@ -163,7 +163,10 @@ void main() {
       const Suspect(id: 's0', name: 'A'),
       const Suspect(id: 's2', name: 'C'),
     ];
-    expect(ensureCoverage(const [], pool, stranger), isNull);
+    expect(
+      ensureCoverage(const [], pool, stranger, const [], const []),
+      isNull,
+    );
   });
 
   test('exonerating InRoom(victim room, negated) stays permitted — pinned seeds (issue #93)', () {
@@ -190,7 +193,13 @@ void main() {
     // Re-measured 2026-11-29 for issue #115 (hard 12 blocking items from
     // 3-6 repeated kinds): hard/7 still ships; hard/16 no longer does and
     // the sweep re-derived its place to hard/13. standard/159 stands.
-    const pinnedExonerating = ['standard/159', 'hard/7', 'hard/13'];
+    // Re-measured 2026-11-29 for issue #116 (ADR 0012: the add sites skip
+    // negated room cards the picked set plus the visible map force — the
+    // forced shapes that used to carry most exonerating cards no longer
+    // ship them): the sweep widened to standard 1..1600 and hard 1..500;
+    // standard/159, hard/7 and hard/13 all stopped shipping and the pins
+    // re-derived to standard/800, /1369 and hard/173.
+    const pinnedExonerating = ['standard/800', 'standard/1369', 'hard/173'];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');

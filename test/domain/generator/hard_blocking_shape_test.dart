@@ -110,11 +110,13 @@ void main() {
   });
 
   test(
-    'easy/standard golden digests re-measure byte-identical (issue #115)',
+    'non-hard golden entries re-measure byte-identical (issues #115, #116)',
     () {
-      // The hard placement draws its extra rng ONLY on the hard path, so the
-      // committed easy/standard golden entries must re-measure unchanged —
-      // any drift here means the change leaked into their rng streams.
+      // The #115 hard placement draws its extra rng ONLY on the hard path.
+      // Since then, #116's ADR 0012 skips deliberately changed standard clue
+      // output — so this pin now checks that every non-hard committed golden
+      // entry matches live generation (a drift is a pin/bookkeeping error,
+      // not a hard-path rng leak).
       for (final entry in golden.entries) {
         if (entry.key.startsWith('hard/')) continue;
         final parts = entry.key.split('/');

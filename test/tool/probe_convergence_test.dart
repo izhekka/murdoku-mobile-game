@@ -57,10 +57,10 @@ void main() {
       // Pre-#93, hard/111 exhausted generateCase's whole widened budget
       // (§13 corridor seam, rethrow pinned via recovery tests). The
       // take-all per-type pool dissolved the corridor: hard/111 still
-      // generates in window 0 (stored seeds re-measured 2026-11-28 for
-      // issue #113's type-anchored pool) alongside easy/111.
+      // generates in window 0 (stored seeds re-measured 2026-11-29 for
+      // issue #116's ADR 0012 map-aware skips) alongside easy/111.
       final at111 = measureMapping(start: 111, end: 111);
-      expect(at111['hard']![111], 1237729143);
+      expect(at111['hard']![111], 153551689);
       expect(at111['easy']![111], 153551689);
     });
   });
@@ -187,14 +187,15 @@ void main() {
       // issue-#93 interim configuration; again 2026-11-28 for issue #113;
       // again 2026-11-29 for issue #114 (ADR 0011 entailment skips); again
       // 2026-11-29 for issue #115 (hard 12 blocking items — the hard value
-      // moved, easy/standard re-measured byte-identical).
+      // moved, easy/standard re-measured byte-identical); again 2026-11-29
+      // for issue #116 (ADR 0012 map-aware skips — the hard/112 value).
       expect(
         digestOf(generateCase(difficulty: Difficulty.easy, seed: 1)),
         '7ca3fcfd4e03c396',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.hard, seed: 112)),
-        '909069a9475a23f1',
+        '62c50f95ec46cdfd',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.standard, seed: 20261119)),

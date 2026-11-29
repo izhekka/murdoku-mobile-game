@@ -250,7 +250,12 @@ void main() {
   test('property: negated clues obey difficulty caps and are true of the solution (#10)', () {
     for (final difficulty in Difficulty.values) {
       final atCap = <int>[];
-      for (var seed = 1; seed <= 50; seed++) {
+      // Issue #116 review (2026-11-29): the at-cap count ran over 50 seeds
+      // with the hard threshold only 2 past the measured 5/50 — thin
+      // headroom for a non-vacuousness pin. Widened the count to 100 seeds
+      // (standard 55/100, hard 8/100) so the thresholds sit well below the
+      // measured rates.
+      for (var seed = 1; seed <= 100; seed++) {
         final c = generateCase(difficulty: difficulty, seed: seed);
         final negated = c.clues.where((cl) => cl.negated).toList();
         // Cap: easy 0, standard ≤1, hard ≤3.
@@ -287,12 +292,24 @@ void main() {
       // cards beside a guest's own-room card no longer ship) — hard
       // measured 19/50; the threshold keeps headroom below that while
       // proving the cap is still reached regularly.
-      if (difficulty != Difficulty.easy) {
+      // Issue #116 re-measure (2026-11-29): the ADR 0012 map-aware skips
+      // drop the forced room cards at every add site, so the full negated
+      // window fills even more rarely — over 100 seeds hard measured 8/100
+      // and standard 55/100; the thresholds keep real headroom below both
+      // (>35% below the hard measurement) while proving the caps are still
+      // reached.
+      if (difficulty == Difficulty.standard) {
         expect(
           atCap.length,
-          greaterThanOrEqualTo(15),
-          reason:
-              '${difficulty.name}: cap reached in only ${atCap.length}/50 cases',
+          greaterThanOrEqualTo(30),
+          reason: 'standard: cap reached in only ${atCap.length}/100 cases',
+        );
+      }
+      if (difficulty == Difficulty.hard) {
+        expect(
+          atCap.length,
+          greaterThanOrEqualTo(5),
+          reason: 'hard: cap reached in only ${atCap.length}/100 cases',
         );
       }
     }
@@ -383,12 +400,12 @@ void main() {
       // the historical budget-exhaustion corridors — seed 111, which exhausted
       // [generateCase]'s whole widened budget under the pre-#93 cap-10 pool
       // (issue 45 seams, re-measured 2026-11-24), now generates on the first
-      // attempt (stored seed re-measured 2026-11-28 for issue #113's
-      // type-anchored pool: 1237729143).
+      // attempt (stored seed re-measured 2026-11-29 for issue #116's ADR
+      // 0012 map-aware skips: 153551689).
       // [generateCaseWithRecovery] therefore resolves it in window 0, and a
       // recovered start equals bare generation byte-for-byte.
       final bare = generateCase(difficulty: Difficulty.hard, seed: 111);
-      expect(bare.seed, 1237729143);
+      expect(bare.seed, 153551689);
       expect(
         bare.clues.length,
         inInclusiveRange(Difficulty.hard.minClues, Difficulty.hard.maxClues),
