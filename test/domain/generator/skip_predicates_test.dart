@@ -549,58 +549,8 @@ void main() {
     );
   });
 
-  test('ADR 0012 rule 3: a negated InRoom is skipped when another guest '
-      'holds a positive InRoom for the same room', () {
-    final picked = [
-      const InRoom(suspectId: 's2', roomId: 'r1', negated: false),
-    ];
-    expect(
-      entailedByOtherRoomCard(
-        const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
-        picked,
-      ),
-      isTrue,
-      reason: 'one guest per room: s2 holds r1, so s1 cannot',
-    );
-  });
-
-  test('ADR 0012 rule 3: only the same room, only a positive holder', () {
-    final holderNegated = [
-      const InRoom(suspectId: 's2', roomId: 'r1', negated: true),
-    ];
-    expect(
-      entailedByOtherRoomCard(
-        const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
-        holderNegated,
-      ),
-      isFalse,
-      reason: 'a negated holder excludes only himself',
-    );
-    final otherRoom = [
-      const InRoom(suspectId: 's2', roomId: 'r0', negated: false),
-    ];
-    expect(
-      entailedByOtherRoomCard(
-        const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
-        otherRoom,
-      ),
-      isFalse,
-    );
-    expect(
-      entailedByOtherRoomCard(
-        const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
-        [const InRoom(suspectId: 's2', roomId: 'r1', negated: false)],
-      ),
-      isFalse,
-      reason: 'a positive candidate is never this skip',
-    );
-    expect(
-      entailedByOtherRoomCard(
-        const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
-        const [],
-      ),
-      isFalse,
-      reason: 'nothing picked, nothing forced',
-    );
-  });
+  // Issue #118: ADR 0012 rule 3 (entailedByOtherRoomCard) is removed —
+  // with rooms holding several guests, another guest's positive InRoom no
+  // longer forces a negated room card, so cross-guest room-exclusion cards
+  // become informative and may ship.
 }

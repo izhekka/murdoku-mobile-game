@@ -21,9 +21,9 @@ enum Difficulty { easy, standard, hard }
 extension DifficultyX on Difficulty {
   /// Issue #93 board knob — easy 5, standard 7. Hard stays 7 in the interim
   /// configuration (owner split decision 2026-11-27); the 9×9 hard leg is
-  /// deferred to issue #98. [CaseData.gridSize] does NOT derive from this
-  /// anymore: it reads [CaseData.rooms.length] so pre-change saves render
-  /// their stored grid.
+  /// deferred to issue #98. [CaseData.gridSize] does NOT derive from this:
+  /// it reads the case's STORED grid size (issue #118), falling back to
+  /// `rooms.length` for pre-#118 saves, so a save renders on its own grid.
   int get gridSize => switch (this) {
     Difficulty.easy => 5,
     Difficulty.standard => 7,
@@ -44,9 +44,17 @@ extension DifficultyX on Difficulty {
   };
 
   /// Negated clue variants allowed per generated case (issue #10).
+  /// Issue #118 retune pass (the one authorized bounded pass): the deducer
+  /// lost the room-quota channels, and the standard pool could
+  /// chain-solve some layouts — bare generation exhausted 4/150 seeds at
+  /// the old cap (easy and hard kept 0; the window knobs never bound —
+  /// the failing attempts died in the minimizer with a starved pool).
+  /// maxNegatedClues 1 -> 3 for standard grows the pool with true
+  /// candidates; 149/150 seeds generate bare, the rest recover via
+  /// [generateCaseWithRecovery]; easy/hard unchanged.
   int get maxNegatedClues => switch (this) {
     Difficulty.easy => 0,
-    Difficulty.standard => 1,
+    Difficulty.standard => 3,
     Difficulty.hard => 3,
   };
 
@@ -70,6 +78,16 @@ extension DifficultyX on Difficulty {
   static Difficulty fromName(String name) =>
       Difficulty.values.firstWhere((d) => d.name == name);
 }
+
+/// Room-count bounds per grid size (issue #118): 5×5 cases stay at exactly
+/// 4 rooms; 7×7 draws 4–5; the parked 9×9 leg inherits 4–6. Caps bind to the
+/// GRID size, not the difficulty, so any board size reuses them unchanged.
+(int, int) roomCountRange(int gridSize) => switch (gridSize) {
+  5 => (4, 4),
+  7 => (4, 5),
+  9 => (4, 6),
+  _ => throw ArgumentError('no room-count caps for grid $gridSize'),
+};
 
 enum Direction { north, south, east, west }
 
@@ -588,27 +606,43 @@ class CaseData {
     required this.murdererId,
     required this.clues,
     required this.solution,
-  });
+    int? gridSize,
+  }) : storedGridSize = gridSize ?? _deriveFromRooms;
+
+  /// Sentinel for hand-built cases: derive the board size from
+  /// `rooms.length` so pre-#118 construction sites keep their meaning.
+  static const int _deriveFromRooms = -1;
 
   final int seed;
   final Difficulty difficulty;
   final List<RoomDef> rooms;
   final List<ObjectDef> objects;
-  final List<Suspect> suspects; // length == rooms.length == gridSize
+  final List<Suspect> suspects; // length == gridSize; rooms.length == count
 
   final Pos victimPos;
   final String murdererId;
   final List<Clue> clues;
   final Map<String, Pos> solution; // suspectId -> pos
 
-  /// Issue #93 save compatibility: the board size derives from the STORED
-  /// room layout, not the current difficulty knob — [DifficultyX.gridSize]
-  /// moved to 5/7/7 (and will move again in #98), so a pre-change save
-  /// (e.g. 6×6 rooms stamped `difficulty.standard`) must keep rendering on
-  /// its own grid. For generator output rooms.length always equals the
-  /// difficulty's board size.
-  int get gridSize => rooms.length;
+  /// Stored board size (issue #118). Room count no longer implies it: a
+  /// 7×7 case may carry 4–5 rooms. Pre-#118 saves and hand-built cases
+  /// derive it from `rooms.length`.
+  final int storedGridSize;
 
+  /// The effective board size: the stored grid size, or `rooms.length`
+  /// when the case predates the stored field. For generator output this
+  /// always equals `suspects.length` (one suspect per row).
+  int get gridSize =>
+      storedGridSize == _deriveFromRooms ? rooms.length : storedGridSize;
+
+  /// The room rule derives from the case shape, no migration needed
+  /// (issue #118): `rooms.length == gridSize` identifies a LEGACY case —
+  /// the old one-guest-per-room constraints apply; a smaller room count
+  /// means the NEW constraints (the victim's room holds exactly one guest).
+  bool get legacyRoomRule => rooms.length == gridSize;
+
+  /// The stored room rule (issue #118) and copyWith: the grid size joins
+  /// the guarded parameters.
   CaseData copyWith({
     int? seed,
     Difficulty? difficulty,
@@ -619,6 +653,7 @@ class CaseData {
     String? murdererId,
     List<Clue>? clues,
     Map<String, Pos>? solution,
+    int? gridSize,
   }) => _withGuests(
     seed ?? this.seed,
     difficulty ?? this.difficulty,
@@ -629,12 +664,11 @@ class CaseData {
     murdererId: murdererId,
     clues: clues,
     solution: solution,
+    gridSize: gridSize,
   );
 
-  /// copyWith chain hop 1 of 2: resolves the guest list, then hands the rest
-  /// on. Splitting the nullable fallbacks across hops keeps every member's
-  /// decision count inside the CRAP budget without changing the public
-  /// signature or semantics (issue 35).
+  /// copyWith chain hop 1 of 3: resolves the guest-list decisions, then
+  /// hands the rest on.
   CaseData _withGuests(
     int seed,
     Difficulty difficulty,
@@ -645,39 +679,73 @@ class CaseData {
     String? murdererId,
     List<Clue>? clues,
     Map<String, Pos>? solution,
-  }) => _withClues(
+    int? gridSize,
+  }) => _withVictim(
     seed,
     difficulty,
     rooms,
     objects,
     suspects ?? this.suspects,
+    victimPos: victimPos ?? this.victimPos,
+    murdererId: murdererId ?? this.murdererId,
+    clues: clues,
+    solution: solution,
+    gridSize: gridSize,
+  );
+
+  /// copyWith chain hop 2 of 3 resolves the victim pair; hop 3 (below)
+  /// resolves the card and solution maps. Splitting the nullable fallbacks
+  /// across hops keeps every member's decision count inside the CRAP budget
+  /// without changing the public signature or semantics (issue 35; the grid
+  /// size joined for issue #118).
+  CaseData _withVictim(
+    int seed,
+    Difficulty difficulty,
+    List<RoomDef> rooms,
+    List<ObjectDef> objects,
+    List<Suspect> suspects, {
+    required Pos victimPos,
+    required String murdererId,
+    List<Clue>? clues,
+    Map<String, Pos>? solution,
+    int? gridSize,
+  }) => _withClues(
+    seed,
+    difficulty,
+    rooms,
+    objects,
+    suspects,
     victimPos: victimPos,
     murdererId: murdererId,
     clues: clues,
     solution: solution,
+    gridSize: gridSize,
   );
 
-  /// copyWith chain hop 2 of 2: resolves the remaining nullable fields.
+  /// copyWith chain hop 3 of 3: resolves the clue and solution maps, plus
+  /// the stored grid size (issue #118).
   CaseData _withClues(
     int seed,
     Difficulty difficulty,
     List<RoomDef> rooms,
     List<ObjectDef> objects,
     List<Suspect> suspects, {
-    Pos? victimPos,
-    String? murdererId,
+    required Pos victimPos,
+    required String murdererId,
     List<Clue>? clues,
     Map<String, Pos>? solution,
+    int? gridSize,
   }) => CaseData(
     seed: seed,
     difficulty: difficulty,
     rooms: rooms,
     objects: objects,
     suspects: suspects,
-    victimPos: victimPos ?? this.victimPos,
-    murdererId: murdererId ?? this.murdererId,
+    victimPos: victimPos,
+    murdererId: murdererId,
     clues: clues ?? this.clues,
     solution: solution ?? this.solution,
+    gridSize: gridSize ?? storedGridSize,
   );
 
   @override
@@ -686,6 +754,7 @@ class CaseData {
     return _allEqual([
       other.seed == seed,
       other.difficulty == difficulty,
+      other.gridSize == gridSize,
       _listsEqual(other.rooms, rooms),
       _listsEqual(other.objects, objects),
       _listsEqual(other.suspects, suspects),
@@ -700,6 +769,7 @@ class CaseData {
   int get hashCode => Object.hash(
     seed,
     difficulty,
+    gridSize,
     Object.hashAll(rooms),
     Object.hashAll(objects),
     Object.hashAll(suspects),
@@ -714,6 +784,7 @@ class CaseData {
   Map<String, Object?> toJson() => {
     'seed': seed,
     'difficulty': difficulty.name,
+    'gridSize': gridSize,
     'rooms': rooms.map((r) => r.toJson()).toList(),
     'objects': objects.map((o) => o.toJson()).toList(),
     'suspects': suspects.map((s) => s.toJson()).toList(),
@@ -726,6 +797,7 @@ class CaseData {
   factory CaseData.fromJson(Map<String, Object?> json) => CaseData(
     seed: json['seed'] as int,
     difficulty: DifficultyX.fromName(json['difficulty'] as String),
+    gridSize: json['gridSize'] as int? ?? _deriveFromRooms,
     rooms: (json['rooms'] as List)
         .map((r) => RoomDef.fromJson(r as Map<String, Object?>))
         .toList(),

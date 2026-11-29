@@ -65,7 +65,12 @@ const _retryBudget = 40;
 /// Re-pinned 2026-11-29 for issue #116 (ADR 0012: the fill and negated
 /// top-up also skip negated room cards the picked set plus the visible
 /// map already force): stored pools regenerate on next load.
-const casePoolGeneratorTag = 6;
+/// Re-pinned 2026-11-30 for issue #118 (rooms hold several guests; the
+/// victim's room keeps exactly one — placement, engine, constraint split
+/// and the standard negated-cap retune all change generation output;
+/// the standing +1-from-main convention puts the tag 6 -> 7): stored
+/// pools regenerate on next load.
+const casePoolGeneratorTag = 7;
 
 /// The per-case cap on `DirectionClue` cards of any polarity (issue 111).
 /// Only the positive side can approach it — negated directions are not
@@ -199,6 +204,7 @@ CaseData? _attempt(Difficulty difficulty, int seed, int widen) {
   return CaseData(
     seed: seed,
     difficulty: difficulty,
+    gridSize: difficulty.gridSize,
     rooms: prep.rooms,
     objects: prep.objects,
     suspects: prep.suspects,
@@ -216,19 +222,32 @@ CaseData? _attempt(Difficulty difficulty, int seed, int widen) {
 _Prepared? _prepare(Difficulty difficulty, int widen, Random rng) {
   final g = difficulty.gridSize;
 
-  // 1. rooms with themed names; suspects with themed names.
-  final (rooms, suspects) = _namedCast(g, rng);
+  // 1. rooms with themed names; suspects with themed names. The room count
+  // draws from the grid-size caps (issue #118); easy's 5×5 always carries
+  // exactly 4 rooms.
+  final (minRooms, maxRooms) = roomCountRange(g);
+  final roomCount = minRooms + rng.nextInt(maxRooms - minRooms + 1);
+  final (rooms, suspects) = _namedCast(g, roomCount, rng);
 
-  // 2. random placement search: first valid assignment is the solution.
-  final solution = _randomPlacement(g, rooms, rng);
+  // 2. the victim's room draws FIRST (issue #118): the placement search
+  // needs it as the enter-at-most-once room.
+  final victimRoom = rooms[rng.nextInt(rooms.length)];
+
+  final solution = _randomPlacement(
+    g,
+    rooms,
+    victimRoom.id,
+    difficulty == Difficulty.easy,
+    rng,
+  );
   if (solution == null) return null;
 
-  // 3. victim: random room, random empty cell in it; murderer = that room's guest.
-  final victim = _pickVictim(rooms, solution, rng);
-  if (victim == null) return null;
-  final (victimPos, victimRoom) = victim;
+  // 3. victim: a random free cell inside the victim's room; the murderer is
+  // that room's single guest (exactly-one rule, issue #118).
+  final victimPos = _pickVictimPos(victimRoom, solution, rng);
+  if (victimPos == null) return null;
   final murdererId = suspects
-      .firstWhere((s) => victimRoom.contains(solution[s.id]!))
+      .firstWhere((s) => roomOf(rooms, solution[s.id]!) == victimRoom.id)
       .id;
 
   // 4. furniture. Occupiable items may sit on empty cells or under solution
@@ -250,15 +269,16 @@ _Prepared? _prepare(Difficulty difficulty, int widen, Random rng) {
 
 /// Rooms and suspects with themed names. Index lists are shuffled (not name
 /// copies) so each entry keeps the pool slot its name came from — poolIndex
-/// must index the localized pools (UX-1). Same list lengths as before, so
-/// the rng stream and the drawn names are unchanged.
-(List<RoomDef>, List<Suspect>) _namedCast(int g, Random rng) {
-  final rawRooms = generateRooms(gridSize: g, rng: rng);
+/// must index the localized pools (UX-1). The room list carries exactly
+/// [roomCount] entries (issue #118: the room count no longer equals the
+/// grid size).
+(List<RoomDef>, List<Suspect>) _namedCast(int g, int roomCount, Random rng) {
+  final rawRooms = generateRooms(gridSize: g, roomCount: roomCount, rng: rng);
   final roomSlots = List.generate(_roomNames.length, (i) => i)..shuffle(rng);
   final suspectSlots = List.generate(_suspectNames.length, (i) => i)
     ..shuffle(rng);
   final rooms = [
-    for (var i = 0; i < g; i++)
+    for (var i = 0; i < roomCount; i++)
       RoomDef(
         id: rawRooms[i].id,
         name: _roomNames[roomSlots[i]],
@@ -277,21 +297,15 @@ _Prepared? _prepare(Difficulty difficulty, int widen, Random rng) {
   return (rooms, suspects);
 }
 
-/// Shuffles the room order and picks the first room with a free cell; the
-/// victim sits in that room's first free cell (rng order preserved).
-(Pos, RoomDef)? _pickVictim(
-  List<RoomDef> rooms,
-  Map<String, Pos> solution,
-  Random rng,
-) {
-  final roomOrder = [...rooms]..shuffle(rng);
-  for (final room in roomOrder) {
-    final empty = room.cells.where((c) => !solution.values.contains(c)).toList()
-      ..shuffle(rng);
-    if (empty.isEmpty) continue;
-    return (empty.first, room);
-  }
-  return null;
+/// A random free cell in the victim's room — the victim stands in his
+/// room's first free cell in rng order (issue #118); null when the room
+/// holds no free cell (the attempt is dropped).
+Pos? _pickVictimPos(RoomDef victimRoom, Map<String, Pos> solution, Random rng) {
+  final empty =
+      victimRoom.cells.where((c) => !solution.values.contains(c)).toList()
+        ..shuffle(rng);
+  if (empty.isEmpty) return null;
+  return empty.first;
 }
 
 /// Places the difficulty's furniture over the free cells. Returns null when
@@ -889,29 +903,6 @@ bool _negatedRoomForcesBeside(
   );
 }
 
-/// ADR 0012 rule 3 — one guest per room: true when [candidate] is a
-/// negated [InRoom] card and the picked set holds a positive [InRoom] for
-/// the same room held by ANOTHER guest — one guest per room forces the
-/// room card (the same shape as the #114 rule 1, across the room instead
-/// of the guest). The same guest can never hold both: a positive InRoom
-/// for a room contradicts a negated InRoom for it, and both must be true
-/// of the solution.
-///
-/// Public seam (like [entailedByOwnItemCard]; no @visibleForTesting so
-/// this pure-Dart file stays flutter/meta-free): skip_predicates_test.dart
-/// pins the seam directly.
-bool entailedByOtherRoomCard(Clue candidate, List<Clue> picked) =>
-    switch (candidate) {
-      InRoom(negated: true) => picked.any(
-        (c) =>
-            c is InRoom &&
-            !c.negated &&
-            c.roomId == candidate.roomId &&
-            c.suspectId != candidate.suspectId,
-      ),
-      _ => false,
-    };
-
 /// ADR 0011: any own-card skip rule fires — adding [candidate] beside the
 /// guest's own cards already in [picked] would ship an entailed pair.
 bool _entailedByOwnCards(
@@ -925,7 +916,11 @@ bool _entailedByOwnCards(
 
 /// ADR 0012: any map-aware skip rule fires — adding [candidate] beside the
 /// cards already in [picked] would ship a card the picked set plus the
-/// visible map already forces.
+/// visible map already forces. Issue #118: the old rule 3 (a negated room
+/// card forced by ANOTHER guest's positive InRoom, one guest per room) is
+/// gone — with rooms holding several guests, one guest's room card no
+/// longer excludes the room for anyone else; those cards become
+/// informative and may ship.
 bool _entailedByMap(
   Clue candidate,
   List<Clue> picked,
@@ -933,8 +928,7 @@ bool _entailedByMap(
   List<RoomDef> rooms,
 ) =>
     entailedByOwnItemCard(candidate, picked, objects, rooms) ||
-    entailedByBesideRoomPair(candidate, picked, objects, rooms) ||
-    entailedByOtherRoomCard(candidate, picked);
+    entailedByBesideRoomPair(candidate, picked, objects, rooms);
 
 /// ADR 0011 and ADR 0012: any skip rule fires — adding [candidate] beside
 /// the cards already in [picked] would ship an entailed card.
@@ -1064,21 +1058,39 @@ List<Clue> cluePoolFor(CaseData c) => _cluePool(
 );
 
 /// Backtracking over rows in random order; first complete assignment wins.
-Map<String, Pos>? _randomPlacement(int g, List<RoomDef> rooms, Random rng) =>
-    _RandomPlacement(g, rooms, rng).search();
+Map<String, Pos>? _randomPlacement(
+  int g,
+  List<RoomDef> rooms,
+  String victimRoomId,
+  bool coverAllRooms,
+  Random rng,
+) => _RandomPlacement(g, rooms, victimRoomId, coverAllRooms, rng).search();
 
 /// Mutable random-placement search (issue 35 decomposition). The rng call
 /// order matches the original inline dfs exactly: one column shuffle per
 /// row, recursing row by row.
+///
+/// Issue #118: rooms are free — any number of guests — except the victim's
+/// room, which the search enters at most once; the leaf additionally
+/// requires the victim room to be entered (exactly one guest) and easy
+/// cases to cover every room. [usedRooms] doubles as the covered-rooms
+/// set for the easy leaf check.
 class _RandomPlacement {
-  _RandomPlacement(this.g, this.rooms, this.rng)
-    : solution = <String, Pos>{},
+  _RandomPlacement(
+    this.g,
+    this.rooms,
+    this.victimRoomId,
+    this.coverAllRooms,
+    this.rng,
+  ) : solution = <String, Pos>{},
       usedCols = List<bool>.filled(g, false),
       usedRooms = <String>{},
       suspectIds = List.generate(g, (i) => 's$i');
 
   final int g;
   final List<RoomDef> rooms;
+  final String victimRoomId;
+  final bool coverAllRooms;
   final Random rng;
   final Map<String, Pos> solution;
   final List<bool> usedCols;
@@ -1088,7 +1100,7 @@ class _RandomPlacement {
   Map<String, Pos>? search() => dfs(0);
 
   Map<String, Pos>? dfs(int row) {
-    if (row == g) return Map.of(solution);
+    if (row == g) return _leafSolution();
     final cols = List.generate(g, (i) => i)..shuffle(rng);
     for (final col in cols) {
       final found = tryCell(row, col);
@@ -1097,11 +1109,20 @@ class _RandomPlacement {
     return null;
   }
 
+  /// The leaf: the victim's room must hold its one guest (exactly-one rule,
+  /// issue #118) and easy cases must cover every room. Split off [dfs] to
+  /// keep both members inside the CRAP budget.
+  Map<String, Pos>? _leafSolution() {
+    if (!usedRooms.contains(victimRoomId)) return null;
+    if (coverAllRooms && usedRooms.length != rooms.length) return null;
+    return Map.of(solution);
+  }
+
   Map<String, Pos>? tryCell(int row, int col) {
     if (usedCols[col]) return null;
     final cell = (row: row, col: col);
     final roomId = roomOf(rooms, cell)!;
-    if (usedRooms.contains(roomId)) return null;
+    if (!_roomOpen(roomId)) return null;
     usedCols[col] = true;
     usedRooms.add(roomId);
     solution[suspectIds[row]] = cell;
@@ -1109,8 +1130,23 @@ class _RandomPlacement {
     if (found != null) return found;
     solution.remove(suspectIds[row]);
     usedCols[col] = false;
-    usedRooms.remove(roomId);
+    if (_isRoomEmpty(roomId)) usedRooms.remove(roomId);
     return null;
+  }
+
+  /// True while [roomId] may still take a guest: the victim's room stays
+  /// open until its single guest is placed; every other room is always
+  /// open (issue #118).
+  bool _roomOpen(String roomId) =>
+      roomId != victimRoomId || !usedRooms.contains(victimRoomId);
+
+  /// True when no remaining solution guest still stands in [roomId] — the
+  /// backtrack-safe undo of `usedRooms.add(roomId)`.
+  bool _isRoomEmpty(String roomId) {
+    for (final cell in solution.values) {
+      if (roomOf(rooms, cell) == roomId) return false;
+    }
+    return true;
   }
 }
 
@@ -1640,10 +1676,11 @@ List<Clue>? _minimizeToChain(
   // Issue #116 / ADR 0012: the same skip the fill and negated top-up use
   // applies at this add site — a negated room card the picked set plus the
   // visible map already force (the guest's picked item-anchored cards whose
-  // kinds fix his rooms, a beside/room pair of either add order, or another
-  // guest's picked room card) is never entered into the chain, so the pair
-  // cannot ship from minimize. Pure skip: nothing already picked is
-  // removed, and the walk continues down the pool for other candidates.
+  // kinds fix his rooms, or a beside/room pair of either add order — issue
+  // #118 dropped the cross-guest room-card rule) is never entered into the
+  // chain, so the pair cannot ship from minimize. Pure skip: nothing
+  // already picked is removed, and the walk continues down the pool for
+  // other candidates.
   var picked = <Clue>[];
   for (final clue in pool) {
     if (_entailedByMap(clue, picked, objects, rooms)) continue;

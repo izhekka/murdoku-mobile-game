@@ -299,7 +299,7 @@
   "resetConfirmTitle": "Reset all progress?",
   "resetConfirmBody": "This clears saves, statistics and the daily streak. Your settings are kept.",
   "progressReset": "Progress reset.",
-  "rule1Text": "Each guest appears exactly once in every row, column and room — like a sudoku of suspects.",
+  "rule1Text": "Each guest appears exactly once in every row and column. Rooms are free — several guests may share one, and on standard and hard a room may be empty.",
   "rule2Text": "Every clue is true. Clues are rules, not hints.",
   "rule3Text": "The map is evidence — rooms and objects are where the story happens.",
   "rule4Text": "One guest shares a room with the victim. That guest is the murderer. Find them last.",

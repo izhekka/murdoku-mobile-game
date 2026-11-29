@@ -900,4 +900,142 @@ void main() {
       );
     });
   });
+
+  // -- issue #118: the room rule derives from the case shape ------------
+
+  group('new-shape room rule', () {
+    // 3×3 with FOUR rooms (rooms.length != gridSize → NEW). Victim at
+    // (2,0) inside r3; the murderer s2 must end up alone in r3.
+    final newRooms = [
+      RoomDef(id: 'r0', name: 'R0', cells: [p(0, 0), p(0, 1)]),
+      RoomDef(id: 'r1', name: 'R1', cells: [p(0, 2), p(1, 2)]),
+      RoomDef(id: 'r2', name: 'R2', cells: [p(1, 0), p(1, 1)]),
+      RoomDef(id: 'r3', name: 'R3', cells: [p(2, 0), p(2, 1), p(2, 2)]),
+    ];
+
+    Deducer newDeducer(
+      List<Clue> clues, {
+      List<ObjectDef> objects = const [],
+      DeduceTier tier = DeduceTier.probes,
+    }) => Deducer(
+      gridSize: 3,
+      rooms: newRooms,
+      clues: clues,
+      suspectIds: const ['s0', 's1', 's2'],
+      victimPos: p(2, 0),
+      objects: objects,
+      tier: tier,
+    );
+
+    test('the victim room acts as an exactly-one hidden-single house', () {
+      // s0 is pinned to r2, s1 to r1 — neither can enter the victim's
+      // room r3, so s2 is its sole possible entrant. A blocking item on
+      // (2,2) leaves s2 exactly one victim-room cell; the intersection
+      // with the pseudo-house places him and the trace records it.
+      final clues = [
+        InRoom(suspectId: 's0', roomId: 'r2', negated: false),
+        InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+      ];
+      final objects = [
+        ObjectDef(id: 'o0', kind: ObjectKind.piano, pos: p(2, 2)),
+      ];
+      final trace = newDeducer(clues, objects: objects).solve();
+      expect(trace, isNotNull);
+      expect(
+        trace!.first,
+        DeduceStep(guestId: 's2', cell: p(2, 1), rule: DeduceRule.hiddenSingle),
+        reason: 'the victim-room pseudo-house places the murderer first',
+      );
+    });
+
+    test('a placed guest does not clear his room (only the victim room)', () {
+      // s0 pinned into r2 and later placed there must NOT push s2's
+      // r2 candidates away — s2 may freely share r0. The chain completes
+      // only if placed rooms stop being removed (legacy behavior would
+      // starve the second guest for no structural reason on r3).
+      final clues = [
+        InRoom(suspectId: 's0', roomId: 'r2', negated: false),
+        InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+      ];
+      final objects = [
+        ObjectDef(id: 'o0', kind: ObjectKind.piano, pos: p(2, 2)),
+        ObjectDef(
+          id: 'o1',
+          kind: ObjectKind.chair,
+          pos: p(1, 1),
+          occupiable: true,
+        ),
+      ];
+      final trace = newDeducer(clues, objects: objects).solve();
+      expect(trace, isNotNull);
+      final placed = {for (final step in trace!) step.guestId: step.cell};
+      expect(placed['s2'], p(2, 1));
+      // s0 and s1 fill rows 0/1 around the fixed cells.
+      expect(placed['s1'], p(0, 2));
+      expect(placed['s0'], p(1, 0));
+    });
+
+    test('once the victim room holds a guest nobody else may enter it', () {
+      // s2 pinned INTO the victim's room by a positive InRoom; after the
+      // murderer enters, the whole room is removed — no second guest can
+      // stay inside, so the case dies loudly instead of drifting.
+      final clues = [
+        InRoom(suspectId: 's1', roomId: 'r3', negated: false),
+        InRoom(suspectId: 's2', roomId: 'r3', negated: false),
+      ];
+      expect(newDeducer(clues).solve(), isNull);
+    });
+
+    test(
+      'a case where nobody can enter the victim room is a contradiction',
+      () {
+        final clues = [
+          for (final s in const ['s0', 's1', 's2'])
+            InRoom(suspectId: s, roomId: 'r3', negated: true),
+        ];
+        expect(newDeducer(clues).solve(), isNull);
+      },
+    );
+
+    test('cross-check: a solved trace is always the unique solution', () {
+      // Soundness mirror (issue #118): whenever the engine produces a full
+      // trace, the brute-force count must be exactly 1 and the trace must
+      // place every guest on the counted solution's cell.
+      final solution = {'s0': p(1, 0), 's1': p(0, 2), 's2': p(2, 1)};
+      final pool = <Clue>[
+        InRoom(suspectId: 's0', roomId: 'r2', negated: false),
+        InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+        InRoom(suspectId: 's2', roomId: 'r3', negated: false),
+        InRoom(suspectId: 's0', roomId: 'r0', negated: true),
+        InRoom(suspectId: 's1', roomId: 'r2', negated: true),
+        InRoom(suspectId: 's2', roomId: 'r1', negated: true),
+        SameRow(suspectId: 's0', targetId: 'V', negated: true),
+        SameCol(suspectId: 's1', targetId: 'V', negated: true),
+        SameRow(suspectId: 's2', targetId: 'V', negated: false),
+      ];
+      for (var mask = 1; mask < (1 << pool.length); mask++) {
+        final clues = [
+          for (var i = 0; i < pool.length; i++)
+            if ((mask >> i) & 1 == 1) pool[i],
+        ];
+        final count = countSolutions(
+          gridSize: 3,
+          rooms: newRooms,
+          clues: clues,
+          suspectIds: const ['s0', 's1', 's2'],
+          victimPos: p(2, 0),
+          objects: const [],
+        );
+        final trace = newDeducer(
+          clues,
+          tier: count == 1 ? DeduceTier.singles : DeduceTier.probes,
+        ).solve();
+        if (trace != null) {
+          expect(count, 1, reason: 'clues ${clues.map((c) => c.toJson())}');
+          final placed = {for (final step in trace) step.guestId: step.cell};
+          expect(placed, solution);
+        }
+      }
+    });
+  });
 }

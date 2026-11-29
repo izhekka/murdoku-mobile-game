@@ -363,7 +363,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rule1Text =>
-      'Each guest appears exactly once in every row, column and room — like a sudoku of suspects.';
+      'Each guest appears exactly once in every row and column. Rooms are free — several guests may share one, and on standard and hard a room may be empty.';
 
   @override
   String get rule2Text => 'Every clue is true. Clues are rules, not hints.';

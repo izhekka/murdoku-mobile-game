@@ -109,7 +109,8 @@ void main() {
     expect(Difficulty.standard.maxClues, 15);
     expect(Difficulty.hard.maxClues, 14);
     expect(Difficulty.easy.maxNegatedClues, 0);
-    expect(Difficulty.standard.maxNegatedClues, 1);
+    // Issue #118 retune pass: standard's negated cap 1 -> 3 (see models).
+    expect(Difficulty.standard.maxNegatedClues, 3);
     expect(Difficulty.hard.maxNegatedClues, 3);
   });
 
@@ -214,6 +215,49 @@ void main() {
     final copy = c.copyWith(seed: 7);
     expect(copy.seed, 7);
     expect(copy.copyWith(seed: c.seed), equals(c));
+  });
+
+  test('CaseData stores its grid size (issue #118)', () {
+    final c = fixture();
+    expect(c.rooms.length, 5);
+    expect(c.gridSize, 5);
+    // Legacy shape: rooms.length == gridSize keeps the old room rule.
+    expect(c.legacyRoomRule, isTrue);
+  });
+
+  test('a new-shape case reports its stored grid size (issue #118)', () {
+    final c = fixture();
+    final fewerRooms = c.copyWith(gridSize: 7, rooms: c.rooms.sublist(0, 4));
+    expect(fewerRooms.gridSize, 7);
+    expect(fewerRooms.legacyRoomRule, isFalse);
+    expect(fewerRooms.suspects.length, 5);
+  });
+
+  test(
+    'toJson always writes gridSize; fromJson reads it back (issue #118)',
+    () {
+      final fewerRooms = fixture().copyWith(
+        gridSize: 7,
+        rooms: fixture().rooms.sublist(0, 4),
+      );
+      final restored = CaseData.fromJson(fewerRooms.toJson());
+      expect(fewerRooms.toJson()['gridSize'], 7);
+      expect(restored.gridSize, 7);
+    },
+  );
+
+  test('fromJson falls back to rooms.length (legacy saves, issue #118)', () {
+    final legacyJson = fixture().toJson()..remove('gridSize');
+    final restored = CaseData.fromJson(legacyJson);
+    expect(restored.gridSize, fixture().rooms.length);
+    expect(restored.legacyRoomRule, isTrue);
+  });
+
+  test('room count caps per grid size (issue #118)', () {
+    expect(roomCountRange(5), (4, 4));
+    expect(roomCountRange(7), (4, 5));
+    expect(roomCountRange(9), (4, 6));
+    expect(() => roomCountRange(6), throwsA(isA<ArgumentError>()));
   });
 
   test('unknown clue type throws FormatException (issue 35)', () {

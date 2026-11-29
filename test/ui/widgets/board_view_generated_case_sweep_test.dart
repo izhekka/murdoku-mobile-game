@@ -42,12 +42,13 @@ import 'package:murdoku/ui/widgets/board_view.dart';
 /// and 64 samples keep the overestimate ≈ 0.1 px, inside the slack.
 ///
 /// The pinned fixture is the stage-1 sweep's worst arrangement (hard seed 1,
-/// g 7): the wrapper room r3 wraps the lattice vertex (4, 5) around the odd
-/// room r5's cell (3, 5); the wrapper corner tile (4, 4)'s NE corner was the
-/// reproduction of the owner's crop. The probes pin the exact-A emission
-/// there (pocket absorbed, tile hugging the band edges tangentially along
-/// the analytic arc) and the scan pins the wedge's absence on every
-/// generated case.
+/// g 7): a room wraps the lattice vertex (2, 5) around the odd room's cell
+/// (1, 5); the wrapper corner tile (2, 4)'s NE corner carries the exact-A
+/// emission (pocket absorbed, tile hugging the band edges tangentially
+/// along the analytic arc). Re-pinned 2026-11-30 for issue #118 — the room
+/// capacity change reshapes generated room layouts (4-5 rooms per 7x7), so
+/// the old vertex arrangement disappeared; the probes and the scan pin the
+/// wedge's absence on every generated case.
 ///
 /// Seed determinism: the pinned fixture and the sweep's room arrangements
 /// are a PRNG snapshot of the current Dart SDK's `Random` stream — re-pin
@@ -64,7 +65,7 @@ final List<SkinTokens> _skins = [stickerTokens, comicTokens, candyTokens];
 /// The pinned stage-1 fixture's arrangement.
 const Difficulty _fixtureDifficulty = Difficulty.hard;
 const int _fixtureSeed = 1;
-const Pos _fixtureVertex = (row: 4, col: 5);
+const Pos _fixtureVertex = (row: 2, col: 5);
 
 /// PRNG snapshot of the current Dart SDK's stream; re-pin after Dart
 /// upgrades (see the file doc).

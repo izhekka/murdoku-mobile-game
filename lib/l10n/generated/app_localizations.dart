@@ -695,7 +695,7 @@ abstract class AppLocalizations {
   /// No description provided for @rule1Text.
   ///
   /// In en, this message translates to:
-  /// **'Each guest appears exactly once in every row, column and room — like a sudoku of suspects.'**
+  /// **'Each guest appears exactly once in every row and column. Rooms are free — several guests may share one, and on standard and hard a room may be empty.'**
   String get rule1Text;
 
   /// No description provided for @rule2Text.

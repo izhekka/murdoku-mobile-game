@@ -45,9 +45,27 @@ void main() {
       // visible fact) must survive the map-aware skip rules — a sweep
       // total of 0 would mean the skip over-blocked.
       var negatedRoomCardsTotal = 0;
+      // Issue #118: negated room cards beside ANOTHER guest's positive
+      // InRoom for the same room are now legal (rooms hold several
+      // guests — cross-guest room exclusion is no longer derivable), so
+      // no counter pins them to 0; the sweep just lets them ship.
       for (var seed = 1; seed <= 100; seed++) {
         final c = generateCase(difficulty: difficulty, seed: seed);
+        // Issue #118 shape: every shipped case is NEW (rooms below the
+        // board size) and the victim's room holds exactly one guest.
+        expect(
+          c.rooms.length,
+          lessThan(c.gridSize),
+          reason: '$difficulty seed $seed: room count',
+        );
         final victimRoom = roomOf(c.rooms, c.victimPos)!;
+        expect(
+          c.solution.values
+              .where((p) => roomOf(c.rooms, p) == victimRoom)
+              .length,
+          1,
+          reason: '$difficulty seed $seed: victim-room occupancy',
+        );
         final victimRoomObjectIds = {
           for (final o in c.objects)
             if (roomOf(c.rooms, o.pos) == victimRoom) o.id,
@@ -220,18 +238,18 @@ void main() {
               'the same (guest, kind)',
         );
         // Issue #116 / ADR 0012: no shipped negated InRoom card may restate
-        // what the picked cards plus the visible map already force. Three
-        // counters, each expected 0 (before the fix: standard 13 / 0 / 13,
-        // hard 56 / 4 / 41 per 100 cases): the guest's own item-anchored
-        // positive card whose kind is ABSENT from the negated room; the
-        // guest's negated BesideObject whose kind IS PRESENT there; and
-        // another guest's positive InRoom for that room (one guest per
-        // room). The informative class stays: the sweep-level
-        // negatedRoomCards counter below must remain nonzero wherever the
-        // negated cap allows them.
+        // what the picked cards plus the visible map already force. Two
+        // counters, each expected 0: the guest's own item-anchored positive
+        // card whose kind is ABSENT from the negated room; the guest's
+        // negated BesideObject whose kind IS PRESENT there. Issue #118: the
+        // third counter (another guest's positive InRoom for that room,
+        // one guest per room at the time) is informational — cross-guest
+        // room exclusion is no longer derivable, so those cards MAY ship
+        // and the counter only records how often they do. The informative
+        // class stays: the sweep-level negatedRoomCards counter below must
+        // remain nonzero wherever the negated cap allows them.
         var itemKindAbsent = 0;
         var negatedBesidePresent = 0;
-        var otherRoomCard = 0;
         negatedRoomCardsTotal += c.clues
             .where((cl) => cl is InRoom && cl.negated)
             .length;
@@ -262,13 +280,6 @@ void main() {
                 ),
           );
           if (besidePresent) negatedBesidePresent++;
-          final roomHeld = c.clues.any(
-            (anchored) =>
-                anchored is InRoom &&
-                !anchored.negated &&
-                anchored.roomId == card.roomId,
-          );
-          if (roomHeld) otherRoomCard++;
         }
         expect(
           itemKindAbsent,
@@ -283,13 +294,6 @@ void main() {
           reason:
               '$difficulty seed $seed ships a negated InRoom card '
               'forced by the guest\'s own negated BesideObject',
-        );
-        expect(
-          otherRoomCard,
-          0,
-          reason:
-              '$difficulty seed $seed ships a negated InRoom card '
-              'forced by another guest\'s positive InRoom for the room',
         );
         // Issue 113 pool rules: the rebuilt pool carries no tautology or
         // dead classes, and the kind-level dedup holds.
@@ -342,6 +346,7 @@ void main() {
             suspectIds: c.suspects.map((s) => s.id).toList(),
             victimPos: c.victimPos,
             objects: c.objects,
+            coverAllRooms: difficulty == Difficulty.easy,
           ),
           1,
           reason: '$difficulty seed $seed has more than one solution',

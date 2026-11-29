@@ -5,7 +5,7 @@
 > trademark issues.
 
 An offline mobile murder-mystery logic puzzle built with Flutter: place every
-guest on the mansion map so each row, column and room holds exactly one guest,
+guest on the mansion map so each row and column holds exactly one guest,
 follow the clue cards, then accuse the guest who ends up alone with the victim.
 
 ## Features

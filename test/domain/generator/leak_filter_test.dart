@@ -199,7 +199,10 @@ void main() {
     // ship them): the sweep widened to standard 1..1600 and hard 1..500;
     // standard/159, hard/7 and hard/13 all stopped shipping and the pins
     // re-derived to standard/800, /1369 and hard/173.
-    const pinnedExonerating = ['standard/800', 'standard/1369', 'hard/173'];
+    // Re-measured 2026-11-30 for issue #118 (room capacity: the pipeline,
+    // engine and pools regenerate; the sweep re-derived the pins to
+    // standard/347, /831 and hard/89).
+    const pinnedExonerating = ['standard/347', 'standard/831', 'hard/89'];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');

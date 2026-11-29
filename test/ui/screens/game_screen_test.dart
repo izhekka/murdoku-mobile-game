@@ -41,7 +41,7 @@ final CaseData fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
 /// and another guest on the last column for the issue-19/22 geometry
 /// proofs. Shared by every standard pumpGame / startNewCase below so the
 /// helpers and the assertions read one case.
-const standardFixtureSeed = 19;
+const standardFixtureSeed = 20;
 
 final CaseData standardCase = generateCase(
   difficulty: Difficulty.standard,
@@ -162,12 +162,14 @@ void main() {
     // Seed re-pinned for the issue-#113 pool change: the seed-10 easy case
     // no longer ships a Library clue — seed 12 is probe-measured
     // (2026-11-28) to ship an InRoom(…poolIndex 1…) card, so the long ru
-    // word «библиотек…» still exercises the wrap behavior.
+    // word «библиотек…» still exercises the wrap behavior. Again 2026-11-30
+    // for issue #118 (room capacity, tag 7): seed 12 stopped shipping a
+    // Library clue and the pin moved to easy/18.
     await pumpGame(
       tester,
       size: const Size(402, 874),
       tutorialSeen: true,
-      seed: 12,
+      seed: 18,
     );
     final paragraph = tester.renderObject<RenderParagraph>(
       find.descendant(

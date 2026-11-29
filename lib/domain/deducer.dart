@@ -11,8 +11,12 @@
 ///    binary clue filters BOTH involved guests, including while both are
 ///    unplaced), the object-cell kinds positive-only (negated
 ///    SoleNearObject is rejected);
-/// 2. structural propagation — a placed guest's cell, row, column and room
-///    leave every other unplaced guest's candidates;
+/// 2. structural propagation — a placed guest's cell, row and column leave
+///    every other unplaced guest's candidates; rooms follow the case shape
+///    (issue #118): legacy cases remove the placed guest's room (one guest
+///    per room), new cases remove the whole victim's room once someone is
+///    placed in it, since that room must hold exactly one guest — the
+///    murderer;
 /// 3. tiered placement rules ([DeduceTier]): easy = naked + hidden singles;
 ///    standard/hard add uniqueness probes (a hypothesized placement that
 ///    leads to a contradiction eliminates that cell).
@@ -168,9 +172,17 @@ class _Env {
     required List<ObjectDef> objects,
   }) : g = gridSize,
        n = gridSize * gridSize,
-       suspectCount = suspectIds.length {
+       suspectCount = suspectIds.length,
+       legacyRooms = rooms.length == gridSize {
     _buildLookups(suspectIds, rooms, objects);
     _buildHouseMasks(rooms);
+    final victimRoomIdOf = roomOf(rooms, victimPos);
+    if (victimRoomIdOf == null) {
+      // A malformed fixture (the generator always seats the victim inside
+      // a room) fails loudly instead of with an opaque StateError.
+      throw ArgumentError('the victim at $victimPos stands in no room');
+    }
+    victimRoomMask = roomMask[roomIndexOf[victimRoomIdOf]!];
     _buildRowStrips();
     _buildColStrips();
     _buildNeighborMasks();
@@ -196,6 +208,14 @@ class _Env {
   late final List<_Mask> cellRowMask;
   late final List<_Mask> cellColMask;
   late final List<_Mask> cellRoomMask;
+
+  /// The victim's room as one mask — the NEW-shape pseudo-house (issue #118).
+  late final _Mask victimRoomMask;
+
+  /// True on LEGACY cases (`rooms.length == gridSize`): rooms stayed quota
+  /// houses. False on NEW cases: rooms are free except the victim's room,
+  /// which holds exactly one guest (issue #118).
+  final bool legacyRooms;
   late final List<_Mask> rowsBelow;
   late final List<_Mask> rowsAbove;
   late final List<_Mask> rowsFrom;
@@ -784,8 +804,11 @@ class Deducer {
 
   // -- structural propagation ----------------------------------------
 
-  /// A placed guest's cell, row, column and room leave every other
-  /// unplaced guest's candidates (one guest per house).
+  /// A placed guest's cell, row and column leave every other unplaced
+  /// guest's candidates. Rooms follow the case shape (issue #118): LEGACY
+  /// removes the placed guest's room (one guest per room); NEW removes the
+  /// whole victim's room once someone is placed in it — nobody else may
+  /// share the victim's room.
   bool _applyStructural(_State s) {
     var changed = false;
     for (var p = 0; p < _env.suspectCount; p++) {
@@ -797,12 +820,7 @@ class Deducer {
 
   bool _removePlacedHouses(_State s, int p, int cell) {
     var changed = false;
-    final houses = [
-      _Mask()..set(cell),
-      _env.cellRowMask[cell],
-      _env.cellColMask[cell],
-      _env.cellRoomMask[cell],
-    ];
+    final houses = _placedHouses(cell);
     for (var u = 0; u < _env.suspectCount; u++) {
       if (s.placed[u]) continue;
       for (final house in houses) {
@@ -810,6 +828,23 @@ class Deducer {
       }
     }
     return changed;
+  }
+
+  /// The house masks a placed guest at [cell] removes from everyone else's
+  /// candidates (issue #118): cell/row/column always; on LEGACY cases the
+  /// room (one guest per room); on NEW cases the whole victim's room once
+  /// someone is placed in it. Split off [_removePlacedHouses] for the CRAP
+  /// budget.
+  List<_Mask> _placedHouses(int cell) {
+    final inVictimRoom =
+        !_env.legacyRooms && _env.victimRoomMask.contains(cell);
+    return [
+      _Mask()..set(cell),
+      _env.cellRowMask[cell],
+      _env.cellColMask[cell],
+      if (_env.legacyRooms) _env.cellRoomMask[cell],
+      if (inVictimRoom) _env.victimRoomMask,
+    ];
   }
 
   // -- tier-1 placement rules ----------------------------------------
@@ -828,9 +863,12 @@ class Deducer {
     return _hiddenSingles(s) || changed;
   }
 
-  /// Every row, column and room mask — the house list for the hidden rule
-  /// and the dead check.
-  List<_Mask> _houses() => [..._env.rowMask, ..._env.colMask, ..._env.roomMask];
+  /// The house list for the hidden rule and the dead check (issue #118):
+  /// rows and columns always; on LEGACY cases every room (quota houses),
+  /// on NEW cases only the victim's room — the exactly-one pseudo-house.
+  List<_Mask> _houses() => _env.legacyRooms
+      ? [..._env.rowMask, ..._env.colMask, ..._env.roomMask]
+      : [..._env.rowMask, ..._env.colMask, _env.victimRoomMask];
 
   bool _hiddenSingles(_State s) {
     var changed = false;

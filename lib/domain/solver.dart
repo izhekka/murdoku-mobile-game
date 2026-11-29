@@ -18,6 +18,7 @@ int _search({
   required Pos victimPos,
   required List<ObjectDef> objects,
   required int cap,
+  bool coverAllRooms = false,
   List<Map<String, Pos>>? capture,
 }) {
   // roomId per cell, precomputed.
@@ -37,6 +38,7 @@ int _search({
     clueMasks: clueMasks,
     indexOf: indexOf,
     roomId: roomId,
+    coverAllRooms: coverAllRooms,
   )..capture = capture;
   state.dfs(0);
   return state.count;
@@ -56,11 +58,14 @@ class _SearchState {
     required this.clueMasks,
     required this.indexOf,
     required this.roomId,
+    required this.coverAllRooms,
   }) : checked = List<bool>.filled(clues.length, false),
        evaluatedAt = List.generate(gridSize + 1, (_) => <int>[]),
        placement = <String, Pos>{},
        usedCols = List<bool>.filled(gridSize, false),
-       usedRooms = <String>{};
+       usedRooms = <String>{},
+       legacyRooms = rooms.length == gridSize,
+       victimRoomId = _victimRoomId(rooms, victimPos);
 
   // Search configuration.
   final int gridSize;
@@ -73,6 +78,18 @@ class _SearchState {
   final List<int> clueMasks;
   final Map<String, int> indexOf;
   final List<List<String>> roomId;
+
+  /// The room rule derives from the case shape (issue #118): `rooms.length
+  /// == gridSize` is a LEGACY case with the old one-guest-per-room
+  /// constraint; a smaller room count means rooms are free except the
+  /// victim's room, which holds exactly one guest.
+  final bool legacyRooms;
+
+  /// Set only for NEW cases that require every room to hold at least one
+  /// guest (easy, issue #118).
+  final bool coverAllRooms;
+
+  final String victimRoomId;
 
   // Mutable search state.
   final List<bool> checked;
@@ -92,13 +109,34 @@ class _SearchState {
   void dfs(int row) {
     if (count >= cap) return;
     if (row == gridSize) {
-      _recordSolution();
+      _recordSolutionIfAllowed();
       return;
     }
     for (var col = 0; col < gridSize; col++) {
       if (_tryColumn(row, col)) return;
     }
   }
+
+  /// Records a full placement only when it passes the leaf checks; split
+  /// off [dfs] to keep both members inside the CRAP budget.
+  void _recordSolutionIfAllowed() {
+    if (_leafOk()) _recordSolution();
+  }
+
+  /// The NEW leaf checks (issue #118): the victim's room holds exactly one
+  /// guest, and easy cases cover every room. LEGACY leafs are always ok.
+  /// Split off [dfs] to keep both members inside the CRAP budget.
+  bool _leafOk() =>
+      legacyRooms ||
+      (_victimRoomFilledOnce() && (!coverAllRooms || _allRoomsCovered()));
+
+  bool _victimRoomFilledOnce() =>
+      placement.values.any((c) => _roomOf(c) == victimRoomId);
+
+  bool _allRoomsCovered() =>
+      placement.values.map(_roomOf).toSet().length == rooms.length;
+
+  String _roomOf(Pos c) => roomId[c.row][c.col];
 
   /// Places each unplaced suspect into the free column cell and recurses.
   /// Returns true when the solution cap was reached and the caller (an
@@ -129,10 +167,18 @@ class _SearchState {
     if (usedCols[col]) return false;
     final cell = (row: row, col: col);
     if (cell == victimPos) return false;
-    final rid = roomId[row][col];
-    if (usedRooms.contains(rid)) return false;
+    if (_roomBlocks(row, col, cell)) return false;
     if (_blockedByObject(cell)) return false;
-    return _trySuspects(row, col, cell, rid);
+    return _trySuspects(row, col, cell, roomId[row][col]);
+  }
+
+  /// The shape's room rule for entering [cell] (issue #118): LEGACY blocks
+  /// an already-used room; NEW blocks only the victim's room once its
+  /// single guest is placed. Split off [_tryColumn] for the CRAP budget.
+  bool _roomBlocks(int row, int col, Pos cell) {
+    final rid = roomId[row][col];
+    if (legacyRooms) return usedRooms.contains(rid);
+    return rid == victimRoomId && _victimRoomFilledOnce();
   }
 
   /// True when [cell] holds furniture a guest may not share.
@@ -181,6 +227,11 @@ List<List<String>> _roomIdGrid(int g, List<RoomDef> rooms) => List.generate(
   (row) => List.generate(g, (col) => roomOf(rooms, (row: row, col: col))!),
 );
 
+/// The id of the room holding [victimPos] — the pseudo-house the NEW room
+/// rule pins to exactly one guest (issue #118).
+String _victimRoomId(List<RoomDef> rooms, Pos victimPos) =>
+    roomOf(rooms, victimPos)!;
+
 /// The id a target-bearing clue compares against; null for the room- and
 /// object-anchored kinds.
 String? _clueTargetOf(Clue clue) => switch (clue) {
@@ -219,8 +270,12 @@ int _allSuspectsMask(Map<String, int> indexOf) {
   return all;
 }
 
-/// Counts complete placements satisfying one guest per row/column/room
-/// (victim cell excluded) plus all clues.
+/// Counts complete placements satisfying one guest per row/column plus the
+/// room rule of the case shape (issue #118) and all clues. LEGACY cases
+/// (`rooms.length == gridSize`) keep one guest per room; NEW cases allow
+/// any room occupancy except the victim's room, which holds exactly one
+/// guest, and add a every-room-covered requirement when [coverAllRooms]
+/// (easy).
 ///
 /// Returns `min(actualCount, cap)`: a result equal to [cap] means "at least
 /// [cap] solutions exist", `1` means the clue set is unique, `0` impossible.
@@ -232,6 +287,7 @@ int countSolutions({
   required Pos victimPos,
   required List<ObjectDef> objects,
   int cap = 2,
+  bool coverAllRooms = false,
 }) => _search(
   gridSize: gridSize,
   rooms: rooms,
@@ -240,6 +296,7 @@ int countSolutions({
   victimPos: victimPos,
   objects: objects,
   cap: cap,
+  coverAllRooms: coverAllRooms,
 );
 
 /// Returns the single solution when the clue set is unique, null otherwise
@@ -251,6 +308,7 @@ Map<String, Pos>? firstSolution({
   required List<String> suspectIds,
   required Pos victimPos,
   required List<ObjectDef> objects,
+  bool coverAllRooms = false,
 }) {
   final capture = <Map<String, Pos>>[];
   final count = _search(
@@ -261,6 +319,7 @@ Map<String, Pos>? firstSolution({
     victimPos: victimPos,
     objects: objects,
     cap: 2,
+    coverAllRooms: coverAllRooms,
     capture: capture,
   );
   return count == 1 ? capture.first : null;

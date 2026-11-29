@@ -488,14 +488,14 @@ void main() {
     // path (recovered seed 1633640402). The issue-#93 take-all pool
     // dissolved that corridor and the issue-#113 type-anchored pool keeps
     // it dissolved: seed 111 still generates directly in window 0 (stored
-    // seed 153551689, re-measured 2026-11-29 for issue #116's ADR 0012
-    // map-aware skips) and the user path just plays it.
+    // seed 1884463866, re-measured 2026-11-30 for issue #118's room
+    // capacity re-pin) and the user path just plays it.
     notifier.startNewCase(Difficulty.hard, seed: 111);
     final state = container.read(gameControllerProvider)!;
     expect(state.phase, GamePhase.playing);
     expect(
       state.caseData.seed,
-      153551689,
+      1884463866,
       reason: 'the former corridor seed now plays its window-0 case',
     );
     expect(

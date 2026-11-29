@@ -11,9 +11,20 @@ void main() {
       for (var seed = 1; seed <= 50; seed++) {
         final c = generateCase(difficulty: difficulty, seed: seed);
         final g = difficulty.gridSize;
+        final (minRooms, maxRooms) = roomCountRange(g);
 
-        // 1. structure
-        expect(c.rooms.length, g, reason: 'seed $seed/${difficulty.name}');
+        // 1. structure — issue #118: the room count sits in the grid-size
+        // caps and stays below the board size (legacy would equal it).
+        expect(
+          c.rooms.length,
+          inInclusiveRange(minRooms, maxRooms),
+          reason: 'seed $seed/${difficulty.name}',
+        );
+        expect(
+          c.rooms.length,
+          lessThan(g),
+          reason: 'seed $seed/${difficulty.name}: room count within caps',
+        );
         expect(c.suspects.length, g);
         expect(
           c.objects.length,
@@ -61,14 +72,14 @@ void main() {
           reason: 'seed $seed: victim in a room',
         );
 
-        // suspect ids are s0..s(G-1); room ids r0..r(G-1)
+        // suspect ids are s0..s(G-1); room ids r0..r(count-1)
         expect(
           c.suspects.map((s) => s.id).toList(),
           List.generate(g, (i) => 's$i'),
         );
         expect(
           c.rooms.map((r) => r.id).toSet(),
-          Set.from(List.generate(g, (i) => 'r$i')),
+          Set.from(List.generate(c.rooms.length, (i) => 'r$i')),
         );
 
         // 1b. poolIndex: names must resolve through the localized pools
@@ -99,13 +110,18 @@ void main() {
           reason: 'seed $seed/${difficulty.name}: room name/poolIndex mismatch',
         );
 
-        // 2. solution validity: one guest per row / col / room
+        // 2. solution validity: one guest per row / col; the victim's room
+        // holds exactly one guest — the murderer (issue #118).
         expect(c.solution.values.map((p) => p.row).toSet().length, g);
         expect(c.solution.values.map((p) => p.col).toSet().length, g);
-        final roomIds = c.solution.values
-            .map((p) => roomOf(c.rooms, p)!)
-            .toSet();
-        expect(roomIds.length, g, reason: 'seed $seed: one guest per room');
+        final victimRoom = roomOf(c.rooms, c.victimPos)!;
+        expect(
+          c.solution.values
+              .where((p) => roomOf(c.rooms, p) == victimRoom)
+              .length,
+          1,
+          reason: 'seed $seed: the victim room keeps exactly one guest',
+        );
 
         // 3. all clues true on the solution (throws on malformed ids)
         for (final clue in c.clues) {
@@ -122,7 +138,7 @@ void main() {
           );
         }
 
-        // 4. uniqueness
+        // 4. uniqueness under the case's room rule (easy covers all rooms).
         expect(
           countSolutions(
             gridSize: g,
@@ -131,6 +147,7 @@ void main() {
             suspectIds: c.suspects.map((s) => s.id).toList(),
             victimPos: c.victimPos,
             objects: c.objects,
+            coverAllRooms: difficulty == Difficulty.easy,
           ),
           1,
           reason: 'seed $seed: puzzle not unique',
@@ -143,12 +160,12 @@ void main() {
             suspectIds: c.suspects.map((s) => s.id).toList(),
             victimPos: c.victimPos,
             objects: c.objects,
+            coverAllRooms: difficulty == Difficulty.easy,
           ),
           equals(c.solution),
         );
 
         // 5. murderer shares the victim's room
-        final victimRoom = roomOf(c.rooms, c.victimPos);
         final murdererRoom = roomOf(c.rooms, c.solution[c.murdererId]!);
         expect(
           murdererRoom,
@@ -297,11 +314,13 @@ void main() {
       // window fills even more rarely — over 100 seeds hard measured 8/100
       // and standard 55/100; the thresholds keep real headroom below both
       // (>35% below the hard measurement) while proving the caps are still
-      // reached.
+      // reached. Issue #118 re-measure (2026-11-30): standard's retuned
+      // maxNegatedClues 3 (issue #118's one authorized pass) measured
+      // 22/100 at cap; the threshold keeps real headroom below that.
       if (difficulty == Difficulty.standard) {
         expect(
           atCap.length,
-          greaterThanOrEqualTo(30),
+          greaterThanOrEqualTo(15),
           reason: 'standard: cap reached in only ${atCap.length}/100 cases',
         );
       }
@@ -400,12 +419,12 @@ void main() {
       // the historical budget-exhaustion corridors — seed 111, which exhausted
       // [generateCase]'s whole widened budget under the pre-#93 cap-10 pool
       // (issue 45 seams, re-measured 2026-11-24), now generates on the first
-      // attempt (stored seed re-measured 2026-11-29 for issue #116's ADR
-      // 0012 map-aware skips: 153551689).
+      // attempt (stored seed re-measured 2026-11-30 for issue #118's room
+      // capacity re-pin: 1884463866).
       // [generateCaseWithRecovery] therefore resolves it in window 0, and a
       // recovered start equals bare generation byte-for-byte.
       final bare = generateCase(difficulty: Difficulty.hard, seed: 111);
-      expect(bare.seed, 153551689);
+      expect(bare.seed, 1884463866);
       expect(
         bare.clues.length,
         inInclusiveRange(Difficulty.hard.minClues, Difficulty.hard.maxClues),
@@ -439,10 +458,10 @@ void main() {
       // The former multi-window corridor seed 375 (issue 45, measured
       // 2026-11-24: exhausts windows 0+1, recovers in window 2) also
       // generates directly (stored seed re-measured 2026-11-29 for issue
-      // #115's 12-blocking hard layout: 1840162272; the window-0 win moved
-      // to a different derived attempt under the new placement) — the
-      // stride machinery stands ready but is not needed.
-      expect(a.seed, 1840162272);
+      // #115's 12-blocking hard layout; stored seed re-measured 2026-11-30
+      // for issue #118's room capacity re-pin: 238338259) — the stride
+      // machinery stands ready but is not needed.
+      expect(a.seed, 238338259);
     },
   );
 }
