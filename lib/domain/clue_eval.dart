@@ -2,6 +2,131 @@ import 'package:murdoku/domain/models.dart';
 
 int _manhattan(Pos a, Pos b) => (a.row - b.row).abs() + (a.col - b.col).abs();
 
+/// Computes the set of rooms where a guest could be placed given their current
+/// cards (issue 119). Used to detect forcing clues (clues that pin to one room).
+/// Returns an empty set if the cards are mutually contradictory.
+Set<String> possibleRooms(
+  String suspectId,
+  List<Clue> pickedCards,
+  List<RoomDef> rooms,
+  Map<String, Pos> placement,
+  Pos victimPos,
+  List<ObjectDef> objects,
+) => <String>{
+  for (final room in rooms)
+    if (room.cells.isNotEmpty &&
+        _roomSatisfiesAllCards(
+          suspectId,
+          room,
+          pickedCards,
+          placement,
+          victimPos,
+          rooms,
+          objects,
+        ))
+      room.id,
+};
+
+bool _roomSatisfiesAllCards(
+  String suspectId,
+  RoomDef room,
+  List<Clue> pickedCards,
+  Map<String, Pos> placement,
+  Pos victimPos,
+  List<RoomDef> rooms,
+  List<ObjectDef> objects,
+) {
+  final testPos = room.cells.first;
+  final testPlacement = {...placement, suspectId: testPos};
+  return pickedCards
+      .where((c) => c.suspectId == suspectId)
+      .every(
+        (card) =>
+            _cardHolds(card, testPos, testPlacement, victimPos, rooms, objects),
+      );
+}
+
+bool _cardHolds(
+  Clue card,
+  Pos testPos,
+  Map<String, Pos> testPlacement,
+  Pos victimPos,
+  List<RoomDef> rooms,
+  List<ObjectDef> objects,
+) {
+  final holds = _holds(
+    card,
+    testPos,
+    placement: testPlacement,
+    victimPos: victimPos,
+    rooms: rooms,
+    objects: objects,
+  );
+  return card.negated ? !holds : holds;
+}
+
+/// Detects if a clue is anchored to the victim's position (issue 119).
+/// Position-anchored clues directly expose the victim's coordinates and should
+/// be excluded from generated cases. Currently detects SameRow/SameCol/
+/// DirectionClue targeting the victim ('V').
+bool clueReferencesVictimPosition(
+  Clue clue,
+  Pos victimPos,
+  List<RoomDef> rooms,
+) => _targetIsVictim(clue);
+
+bool _targetIsVictim(Clue clue) => switch (clue) {
+  SameRow(:final targetId) => targetId == victimId,
+  SameCol(:final targetId) => targetId == victimId,
+  DirectionClue(:final targetId) => targetId == victimId,
+  _ => false,
+};
+
+/// Detects if a clue is tautological (redundant) given the picked cards (issue 119).
+/// A clue is tautological if it doesn't narrow the solution space — the candidate
+/// set is identical with and without it.
+bool isTautology(
+  Clue testClue,
+  List<Clue> pickedCards,
+  Map<String, Pos> placement,
+  Pos victimPos,
+  List<RoomDef> rooms,
+  List<ObjectDef> objects,
+) {
+  // For now, we'll use a simple check: if the clue is redundant with existing
+  // cards, it's tautological. We check if adding it changes possible rooms.
+  final suspectId = testClue.suspectId;
+
+  // Filter picked cards to only this suspect's cards; cards for other suspects
+  // might reference unknown targets in the partial placement, causing _holds to throw.
+  final suspectCards = pickedCards
+      .where((c) => c.suspectId == suspectId)
+      .toList();
+
+  // Get possible rooms WITHOUT the test clue
+  final withoutClue = possibleRooms(
+    suspectId,
+    suspectCards,
+    rooms,
+    placement,
+    victimPos,
+    objects,
+  );
+
+  // Get possible rooms WITH the test clue
+  final withClue = possibleRooms(
+    suspectId,
+    [...suspectCards, testClue],
+    rooms,
+    placement,
+    victimPos,
+    objects,
+  );
+
+  // If the sets are identical, the clue doesn't add information
+  return withoutClue == withClue;
+}
+
 /// Evaluates a clue against a candidate placement. [placement] maps suspectId
 /// -> Pos for ALL suspects. The target id `V` resolves to [victimPos].
 /// Throws ArgumentError if the clue references an unknown id or has

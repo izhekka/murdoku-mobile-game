@@ -322,6 +322,199 @@ void main() {
     );
   });
 
+  group('possibleRooms (card analyzer for issue 119)', () {
+    test('single InRoom card restricts to that room only', () {
+      final cards = [InRoom(suspectId: 's0', roomId: 'r0', negated: false)];
+      final possible = possibleRooms(
+        's0',
+        cards,
+        rooms,
+        placement,
+        victimPos,
+        objects,
+      );
+      expect(possible, {'r0'});
+    });
+
+    test('single negated room card excludes that room only', () {
+      final cards = [InRoom(suspectId: 's0', roomId: 'r1', negated: true)];
+      final possible = possibleRooms(
+        's0',
+        cards,
+        rooms,
+        placement,
+        victimPos,
+        objects,
+      );
+      expect(possible, {'r0', 'r2', 'r3', 'r4'});
+    });
+
+    test('multiple negated room cards accumulate exclusions', () {
+      final cards = [
+        InRoom(suspectId: 's0', roomId: 'r1', negated: true),
+        InRoom(suspectId: 's0', roomId: 'r2', negated: true),
+      ];
+      final possible = possibleRooms(
+        's0',
+        cards,
+        rooms,
+        placement,
+        victimPos,
+        objects,
+      );
+      expect(possible, {'r0', 'r3', 'r4'});
+    });
+
+    test('no cards returns all rooms', () {
+      final cards = <Clue>[];
+      final possible = possibleRooms(
+        's0',
+        cards,
+        rooms,
+        placement,
+        victimPos,
+        objects,
+      );
+      expect(possible, {'r0', 'r1', 'r2', 'r3', 'r4'});
+    });
+
+    test('conflicting constraints returns empty set', () {
+      final cards = [
+        InRoom(suspectId: 's0', roomId: 'r0', negated: false),
+        InRoom(suspectId: 's0', roomId: 'r0', negated: true),
+      ];
+      final possible = possibleRooms(
+        's0',
+        cards,
+        rooms,
+        placement,
+        victimPos,
+        objects,
+      );
+      expect(possible, <String>{});
+    });
+  });
+
+  group('clueReferencesVictimPosition (issue 119)', () {
+    test('SameRow targeting victim is detected', () {
+      expect(
+        clueReferencesVictimPosition(
+          SameRow(suspectId: 's0', targetId: 'V', negated: false),
+          victimPos,
+          rooms,
+        ),
+        isTrue,
+      );
+    });
+
+    test('SameRow not targeting victim is not detected', () {
+      expect(
+        clueReferencesVictimPosition(
+          SameRow(suspectId: 's0', targetId: 's1', negated: false),
+          victimPos,
+          rooms,
+        ),
+        isFalse,
+      );
+    });
+
+    test('SameCol targeting victim is detected', () {
+      expect(
+        clueReferencesVictimPosition(
+          SameCol(suspectId: 's0', targetId: 'V', negated: false),
+          victimPos,
+          rooms,
+        ),
+        isTrue,
+      );
+    });
+
+    test('negated SameRow targeting victim is detected', () {
+      expect(
+        clueReferencesVictimPosition(
+          SameRow(suspectId: 's0', targetId: 'V', negated: true),
+          victimPos,
+          rooms,
+        ),
+        isTrue,
+      );
+    });
+
+    test('negated SameCol targeting victim is detected', () {
+      expect(
+        clueReferencesVictimPosition(
+          SameCol(suspectId: 's0', targetId: 'V', negated: true),
+          victimPos,
+          rooms,
+        ),
+        isTrue,
+      );
+    });
+
+    test('InRoom clues are not victim-position anchored', () {
+      expect(
+        clueReferencesVictimPosition(
+          InRoom(suspectId: 's0', roomId: 'r0', negated: false),
+          victimPos,
+          rooms,
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('isTautology (issue 119)', () {
+    test('InRoom is not tautological if guest lacks InRoom', () {
+      final pickedCards = <Clue>[];
+      final testClue = InRoom(suspectId: 's0', roomId: 'r0', negated: false);
+      expect(
+        isTautology(
+          testClue,
+          pickedCards,
+          placement,
+          victimPos,
+          rooms,
+          objects,
+        ),
+        isFalse,
+      );
+    });
+
+    test('InRoom is not tautological if guest lacks InRoom negated', () {
+      final pickedCards = <Clue>[];
+      final testClue = InRoom(suspectId: 's0', roomId: 'r0', negated: true);
+      expect(
+        isTautology(
+          testClue,
+          pickedCards,
+          placement,
+          victimPos,
+          rooms,
+          objects,
+        ),
+        isFalse,
+      );
+    });
+
+    test('InRoom targeting different room adds info (not tautological)', () {
+      final pickedCards = [
+        InRoom(suspectId: 's0', roomId: 'r0', negated: false),
+      ];
+      final testClue = InRoom(suspectId: 's0', roomId: 'r1', negated: false);
+      expect(
+        isTautology(
+          testClue,
+          pickedCards,
+          placement,
+          victimPos,
+          rooms,
+          objects,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('object-cell kinds (issue 111, type-anchored per issue 113)', () {
     // 3x3 fixture matching the deducer test's; TWO chairs of one kind in
     // different rooms: o0 at (0,1) r0, o1 at (1,2) r1. The card's objectId

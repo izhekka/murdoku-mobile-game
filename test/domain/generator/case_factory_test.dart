@@ -471,4 +471,100 @@ void main() {
       expect(a.seed, 238338259);
     },
   );
+
+  test('issue 119: room-pinning metric rejects cases with high pinning + low victim-room items', () {
+    // Test the post-generation metric that prevents "last guest standing" exploits.
+    // Create a mock case with known parameters and verify the metric works.
+
+    // Setup: create minimal fixtures
+    final rooms = [
+      RoomDef(
+        id: 'r0',
+        name: 'Hall',
+        cells: [(row: 0, col: 0), (row: 0, col: 1)],
+      ),
+      RoomDef(
+        id: 'r1',
+        name: 'Library',
+        cells: [(row: 1, col: 0), (row: 1, col: 1)],
+      ),
+    ];
+
+    final suspects = [
+      const Suspect(id: 's0', name: 'A'),
+      const Suspect(id: 's1', name: 'B'),
+      const Suspect(id: 's2', name: 'C'),
+      const Suspect(id: 's3', name: 'D'),
+    ];
+
+    final objects = <ObjectDef>[
+      ObjectDef(id: 'o0', kind: ObjectKind.piano, pos: (row: 0, col: 1)),
+      ObjectDef(id: 'o1', kind: ObjectKind.lamp, pos: (row: 0, col: 0)),
+    ];
+
+    final victimPos = (row: 0, col: 0);
+    final solution = {
+      's0': (row: 0, col: 0),
+      's1': (row: 1, col: 0),
+      's2': (row: 1, col: 1),
+      's3': (row: 0, col: 1),
+    };
+
+    // Case 1: Few pinned guests + few victim items → passes
+    final cluesLight = [
+      const InRoom(suspectId: 's0', roomId: 'r0', negated: false),
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+    ];
+    expect(
+      passesRoomPinningMetric(
+        cluesLight,
+        suspects,
+        rooms,
+        victimPos,
+        objects,
+        solution,
+      ),
+      isTrue,
+      reason: 'light pinning should pass',
+    );
+
+    // Case 2: 4+ pinned guests + 0 victim items → rejects
+    final cluesHeavy = [
+      const InRoom(suspectId: 's0', roomId: 'r0', negated: false),
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+      const InRoom(suspectId: 's2', roomId: 'r1', negated: false),
+      const InRoom(suspectId: 's3', roomId: 'r0', negated: false),
+    ];
+    final victimPosNoItems = (row: 1, col: 0); // room r1, has no objects
+    expect(
+      passesRoomPinningMetric(
+        cluesHeavy,
+        suspects,
+        rooms,
+        victimPosNoItems,
+        objects,
+        solution,
+      ),
+      isFalse,
+      reason: 'high pinning + no victim items should reject',
+    );
+
+    // Case 3: 4+ pinned but victim room has 2+ items → passes
+    final victimPosWithItems = (
+      row: 0,
+      col: 0,
+    ); // room r0, has 'o0' and 'o1' (2 items)
+    expect(
+      passesRoomPinningMetric(
+        cluesHeavy,
+        suspects,
+        rooms,
+        victimPosWithItems,
+        objects,
+        solution,
+      ),
+      isTrue,
+      reason: 'high pinning + 2+ victim items should pass',
+    );
+  });
 }
