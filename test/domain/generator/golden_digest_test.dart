@@ -59,33 +59,36 @@ String digestCase(CaseData c) {
 /// Re-pinned 2026-11-30 for issue #118 (rooms hold several guests; the
 /// victim's room keeps exactly one — generator tag 7): every digest
 /// regenerates, no exhausts.
+/// Re-pinned 2026-11-30 for issue #117 (ADR 0013 possible-room closure —
+/// generator tag 8): every digest but hard/1, easy/101 and easy/201-301
+/// regenerates, no exhausts.
 const golden = {
-  'easy/1': '63af7af7fb2cb565',
+  'easy/1': '9a4cde0e044d3e9e',
   'easy/101': '6c843c803a3c0232',
   'easy/201': 'b673549009cbe542',
   'easy/301': '43e7b2f6efc79ee3',
-  'easy/11': 'bb75c0bd3f2c3b43',
-  'easy/17': '040a99a93fe83710',
-  'easy/23': '8909da8f2c8a0fd5',
-  'easy/29': '10b5a0e25f2bb21c',
-  'standard/1': '973cc698205d536c',
-  'standard/101': '9544fffb6496a513',
-  'standard/201': '8c542bf33c568283',
-  'standard/301': 'ec610934375cc340',
-  'standard/11': '93ac7ab31e47af9a',
-  'standard/211': '38a7e1c8e4e5fd3a',
-  'standard/123': '731fa434f44a8a4a',
-  'standard/129': 'd4bdab4c9c44218c',
-  'standard/20261119': 'f9598ee07503b64f',
-  'standard/20261120': 'e5f65683fc56c865',
+  'easy/11': 'cab6ed49a5e56886',
+  'easy/17': 'a8f250550c1e8032',
+  'easy/23': '47ae58e009f30b4b',
+  'easy/29': '93011d10ce3faa2c',
+  'standard/1': '3c8a98e8071ff570',
+  'standard/101': 'ae98e98fac4898bd',
+  'standard/201': 'ec9b266ca8018da7',
+  'standard/301': 'eac5fb8dfcd4fb4c',
+  'standard/11': 'ad9252e9a7ae043c',
+  'standard/211': '569232c36bb3b994',
+  'standard/123': 'dd7302e6ad21e5b0',
+  'standard/129': 'f542138daaf5b283',
+  'standard/20261119': 'd6e8dbe5b4d2ce2d',
+  'standard/20261120': '9b1cffd6b5c19d1b',
   'hard/1': '8c82c358ed6d8af9',
-  'hard/101': '7f0b421f99d59feb',
-  'hard/201': '841f19a0aa32669b',
-  'hard/301': '7c1edadbbce3bafb',
-  'hard/401': 'd59542654c55c50c',
-  'hard/11': '34e51b89088da4dd',
-  'hard/112': '4bd17c162c10d27a',
-  'hard/211': 'c3b701aeac8ce191',
+  'hard/101': '6d31f6c55d576fa6',
+  'hard/201': '3c648a47d4a441af',
+  'hard/301': '9b52ffe6e9655033',
+  'hard/401': 'd4e0fbed2abda36a',
+  'hard/11': '8e3d86d0cb5f2212',
+  'hard/112': 'cc4305868e85f366',
+  'hard/211': '76cc2dedd10ec756',
 };
 
 void main() {

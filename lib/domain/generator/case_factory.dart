@@ -70,7 +70,13 @@ const _retryBudget = 40;
 /// and the standard negated-cap retune all change generation output;
 /// the standing +1-from-main convention puts the tag 6 -> 7): stored
 /// pools regenerate on next load.
-const casePoolGeneratorTag = 7;
+/// Re-pinned 2026-11-30 for issue #117 (ADR 0013: room-level cards are
+/// selected through the per-guest possible-room closure — the four forced
+/// shapes never ship and an arriving item card displaces the picked
+/// room-level cards it settles; the issue's "tag 6 -> 7" was superseded by
+/// #118's landed state, so the +1-from-main rule puts the tag 7 -> 8):
+/// stored pools regenerate on next load.
+const casePoolGeneratorTag = 8;
 
 /// The per-case cap on `DirectionClue` cards of any polarity (issue 111).
 /// Only the positive side can approach it — negated directions are not
@@ -636,6 +642,13 @@ bool _chainSolvable({
 /// already force ([_entailedByPicked]) are skipped and the walk moves on;
 /// only a guest with no eligible candidate at all is an attempt drop.
 ///
+/// Issue #117 / ADR 0013: the per-guest possible-room closure skip
+/// ([forcedByPossibleRooms]) runs on top — the first eligible candidate
+/// must not be a room-level card the guest's other cards plus the map
+/// already settle. The item-wins displacement cannot fire here: an
+/// uncovered guest holds no picked cards of his own to displace, so the
+/// plain add is the full ADR 0013 behavior at this site.
+///
 /// Public seam (plainly public, like [ensureChainSolvable]; no
 /// @visibleForTesting so this pure-Dart file stays flutter/meta-free): the
 /// null branch fires during generation, but which attempt fails is not
@@ -653,15 +666,27 @@ List<Clue>? ensureCoverage(
   for (final s in suspects) {
     if (covered.contains(s.id)) continue;
     final index = pool.indexWhere(
-      (cl) =>
-          cl.suspectId == s.id &&
-          !_entailedByPicked(cl, picked, objects, rooms),
+      (cl) => _coverageEligible(cl, s.id, picked, objects, rooms),
     );
     if (index == -1) return null;
     picked.add(pool[index]);
   }
   return picked;
 }
+
+/// True when [clue] is an eligible coverage candidate for [suspectId]: his
+/// card, not entailed by the picked set plus the map (ADR 0011/0012) and
+/// not settled by the possible-room closure (ADR 0013).
+bool _coverageEligible(
+  Clue clue,
+  String suspectId,
+  List<Clue> picked,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) =>
+    clue.suspectId == suspectId &&
+    !_entailedByPicked(clue, picked, objects, rooms) &&
+    !forcedByPossibleRooms(clue, picked, objects, rooms);
 
 /// ADR 0011 rule 1 — room card wins: true when [candidate] is one of the
 /// room-level cards a positive own-room [InRoom] card entails (a negated
@@ -903,6 +928,236 @@ bool _negatedRoomForcesBeside(
   );
 }
 
+/// ADR 0013 (issue #117) — the per-guest possible-room closure: the room
+/// ids guest [suspectId]'s picked cards plus the visible map still allow.
+/// One intersection pass over the guest's OWN picked cards (bounded, no
+/// iteration; no cross-guest room-claim term — under issue #118 one
+/// guest's room card no longer excludes a room for anyone else, and the
+/// legacy premise is covered by the landed ADR 0012 rule 3 anyway): a
+/// positive [InRoom] pins the set to its room, a negated one removes it;
+/// a positive item-anchored card ([OnObject], [NearObject],
+/// [SoleNearObject], positive [BesideObject]) narrows to the rooms holding
+/// its kind; a negated [BesideObject] removes them. Row, column, direction
+/// and victim-row cards never narrow (they carry no room statement).
+///
+/// Public seam (like the ADR 0011/0012 predicates; no @visibleForTesting
+/// so this pure-Dart file stays flutter/meta-free): the forced-skip and
+/// the item-wins displacement below both read it, and
+/// skip_predicates_test.dart pins the seam directly.
+Set<String> possibleRoomsFor(
+  String suspectId,
+  List<Clue> picked,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  var possible = {for (final room in rooms) room.id};
+  for (final card in picked) {
+    if (card.suspectId != suspectId) continue;
+    possible = _narrowPossible(possible, card, objects, rooms);
+  }
+  return possible;
+}
+
+/// One card's narrowing of the possible set (ADR 0013): the item-anchored
+/// kinds narrow by the card's kind first, the room card pins or removes,
+/// everything else passes through.
+Set<String> _narrowPossible(
+  Set<String> possible,
+  Clue card,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  final objectId = _itemAnchoredId(card);
+  if (objectId != null) {
+    return _narrowByItemKind(
+      possible,
+      card,
+      _kindOfObject(objectId, objects),
+      objects,
+      rooms,
+    );
+  }
+  if (card is InRoom) return _narrowByRoomCard(possible, card);
+  return possible;
+}
+
+/// The room card's narrowing (ADR 0013): negated removes its room,
+/// positive pins the guest to it — an empty pin can only come from a
+/// synthetic unit fixture, since every generated card is true of the
+/// solution and the guest's solution room survives every narrowing.
+Set<String> _narrowByRoomCard(Set<String> possible, InRoom card) {
+  if (card.negated) return possible..remove(card.roomId);
+  return possible.contains(card.roomId) ? {card.roomId} : <String>{};
+}
+
+/// The item-anchored card's narrowing (ADR 0013): a negated
+/// [BesideObject] removes the rooms holding its kind, a positive
+/// item-anchored card narrows to them (the negated on/near/sole shapes do
+/// not exist — issue 111 — so the polarity fully splits here).
+Set<String> _narrowByItemKind(
+  Set<String> possible,
+  Clue card,
+  ObjectKind kind,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  final kindRooms = _roomsWithKind(kind, objects, rooms);
+  if (card.negated) return possible..removeAll(kindRooms);
+  return possible.intersection(kindRooms).toSet();
+}
+
+/// The room ids holding an instance of [kind] on the visible map.
+Set<String> _roomsWithKind(
+  ObjectKind kind,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) => {
+  for (final object in objects)
+    if (object.kind == kind) roomOf(rooms, object.pos)!,
+};
+
+/// ADR 0013 — the closure skip: true when [candidate] is one of the four
+/// room-level card shapes (InRoom and BesideObject, both polarities) and
+/// the guest's OTHER picked cards plus the visible map already settle it —
+/// the leave-one-out possible-room set leaves nothing for the card to say,
+/// so adding it would only restate what the player can already see:
+///
+/// - negated InRoom(R): R lies outside the possible set;
+/// - negated BesideObject(K): no possible room holds K;
+/// - positive BesideObject(K): every possible room holds K;
+/// - positive InRoom(R): R is the only possible room.
+///
+/// Cell-level candidates (on/near/sole), rows, columns and directions are
+/// never settled by room-level facts and always return false here; the
+/// landed ADR 0011/0012 predicates run UNCHANGED on top of this check
+/// (additive wiring, zero churn for their pinned tests).
+///
+/// Public seam (like [possibleRoomsFor]; no @visibleForTesting so this
+/// pure-Dart file stays flutter/meta-free): skip_predicates_test.dart
+/// pins the seam directly.
+bool forcedByPossibleRooms(
+  Clue candidate,
+  List<Clue> picked,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  if (candidate is InRoom) {
+    return _roomCardForcedByClosure(
+      candidate,
+      possibleRoomsFor(candidate.suspectId, picked, objects, rooms),
+    );
+  }
+  if (candidate is BesideObject) {
+    return _besideCardForcedByClosure(
+      candidate,
+      possibleRoomsFor(candidate.suspectId, picked, objects, rooms),
+      objects,
+      rooms,
+    );
+  }
+  return false;
+}
+
+/// The InRoom forced checks (ADR 0013): negated skips when its room is
+/// already excluded; positive (only the guest's own room ever pool
+/// candidates) when the possible set is a subset of that room — the
+/// literal `possible ⊆ {R}` (generated sets always keep the guest's room
+/// in the set, so this fires exactly when the set is that room).
+bool _roomCardForcedByClosure(InRoom candidate, Set<String> possible) =>
+    candidate.negated
+    ? !possible.contains(candidate.roomId)
+    : {candidate.roomId}.containsAll(possible);
+
+/// The BesideObject forced checks (ADR 0013): negated skips when no
+/// possible room holds the kind; positive when every possible room does
+/// (and the set is nonempty — the issue's "(and possible nonempty)").
+bool _besideCardForcedByClosure(
+  BesideObject candidate,
+  Set<String> possible,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  final overlap = possible.intersection(
+    _roomsWithKind(_kindOfObject(candidate.objectId, objects), objects, rooms),
+  );
+  if (candidate.negated) return overlap.isEmpty;
+  return possible.isNotEmpty && overlap.length == possible.length;
+}
+
+/// ADR 0013 — the item-wins displacement eligibility: true when [clue] is
+/// an item-anchored card ([OnObject], [NearObject], [SoleNearObject],
+/// [BesideObject] of either polarity), so the swap may apply. Room cards
+/// never arrive as displacers — a positive InRoom beside a picked
+/// room-level card is skipped (#114's symmetric rule), and a negative one
+/// cannot carry the information it would have to replace.
+bool _canDisplace(Clue clue) => _itemAnchoredId(clue) != null;
+
+/// The displacement targets: the picked room-level cards of [clue]'s guest
+/// that [clue]'s constraint settles — each tested leave-one-out against the
+/// picked set minus the card plus [clue] itself, exactly the settled check
+/// [forcedByPossibleRooms] applies to a candidate (and exactly the sweep
+/// counter's definition), so the swap only replaces cards whose information
+/// the arriving card plus the rest fully carries and the deducer state only
+/// tightens. Polarity-free: a negated arrival (a second BesideObject) can
+/// settle an earlier picked room-level card just as a positive one can.
+List<Clue> _displacementTargets(
+  Clue clue,
+  List<Clue> picked,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  if (!_canDisplace(clue)) return const [];
+  final targets = <Clue>[];
+  for (final card in picked) {
+    if (!_roomLevelCardOf(card, clue.suspectId)) continue;
+    final context = [...picked, clue]..remove(card);
+    if (forcedByPossibleRooms(card, context, objects, rooms)) {
+      targets.add(card);
+    }
+  }
+  return targets;
+}
+
+/// True when [card] is one of the four room-level card shapes for
+/// [suspectId] (both InRoom polarities, BesideObject of either polarity) —
+/// the cards the item-wins displacement may replace. Not the #114 helper's
+/// narrower shape (that one only counts the room card's entailments).
+bool _roomLevelCardOf(Clue card, String suspectId) =>
+    card.suspectId == suspectId && (card is InRoom || card is BesideObject);
+
+/// ADR 0013 add step — the item-wins displacement and the closure skip,
+/// shared by the candidate add sites. An arriving item-anchored card
+/// ([OnObject], [NearObject], [SoleNearObject], [BesideObject] of either
+/// polarity) first REPLACES the picked room-level cards of the same guest
+/// that its constraint settles (the owner's standing ruling: the item clue
+/// wins — the displaced cards' information is carried by the arriving card
+/// plus the rest, so the set only tightens; the site's own window checks
+/// run on the mutated list, a failing attempt drops). A room-level
+/// candidate the other cards already settle is never added. Returns true
+/// when [clue] was added.
+///
+/// Public seam (like [possibleRoomsFor]; no @visibleForTesting so this
+/// pure-Dart file stays flutter/meta-free): skip_predicates_test.dart
+/// pins the seam directly.
+bool addWithClosure(
+  Clue clue,
+  List<Clue> picked,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  final displaced = _displacementTargets(clue, picked, objects, rooms);
+  if (displaced.isNotEmpty) {
+    for (final card in displaced) {
+      picked.remove(card);
+    }
+    picked.add(clue);
+    return true;
+  }
+  if (forcedByPossibleRooms(clue, picked, objects, rooms)) return false;
+  picked.add(clue);
+  return true;
+}
+
 /// ADR 0011: any own-card skip rule fires — adding [candidate] beside the
 /// guest's own cards already in [picked] would ship an entailed pair.
 bool _entailedByOwnCards(
@@ -969,7 +1224,11 @@ List<Clue> _fillToMinClues(
   for (final clue in ordered) {
     if (picked.length >= minClues) break;
     if (_entailedByPicked(clue, picked, objects, rooms)) continue;
-    picked.add(clue); // adding clues preserves chain solvability
+    // Issue #117 / ADR 0013: the closure skip and the item-wins
+    // displacement run inside the shared add step (a displacement only
+    // tightens the constraint set, so adding clues still preserves chain
+    // solvability).
+    addWithClosure(clue, picked, objects, rooms);
   }
   return picked;
 }
@@ -1019,14 +1278,22 @@ void _fillNegatedQuota(
   List<ObjectDef> objects,
   List<RoomDef> rooms,
 ) {
-  var negatedCount = picked.where((c) => c.negated).length;
   for (final clue in left) {
-    if (negatedCount >= negatedCap || picked.length >= maxClues) break;
+    if (_negatedQuotaFull(picked, negatedCap, maxClues)) break;
     if (_entailedByPicked(clue, picked, objects, rooms)) continue;
-    picked.add(clue);
-    negatedCount++;
+    // Issue #117 / ADR 0013: the closure skip and the item-wins
+    // displacement run inside the shared add step.
+    if (!addWithClosure(clue, picked, objects, rooms)) continue;
   }
 }
+
+/// True when the negated top-up must stop: the negated quota is full or
+/// the clue window is. The quota is RECOUNTED per check — the item-wins
+/// displacement (ADR 0013) can fire under this loop too, and an
+/// incremental count would drift from the set it measures.
+bool _negatedQuotaFull(List<Clue> picked, int negatedCap, int maxClues) =>
+    picked.where((c) => c.negated).length >= negatedCap ||
+    picked.length >= maxClues;
 
 /// The not-yet-picked negated pool candidates, in pool order.
 List<Clue> _negatedLeft(List<Clue> pool, List<Clue> picked) =>
@@ -1681,10 +1948,17 @@ List<Clue>? _minimizeToChain(
   // chain, so the pair cannot ship from minimize. Pure skip: nothing
   // already picked is removed, and the walk continues down the pool for
   // other candidates.
+  //
+  // Issue #117 / ADR 0013: the closure skip and the item-wins displacement
+  // run inside the shared add step — a forced room-level card is never
+  // entered into the chain, and an arriving item card whose gate holds
+  // replaces the room-level cards it forces before the solvability check
+  // runs on the displaced set (count shifts flow into the window checks
+  // below exactly as before).
   var picked = <Clue>[];
   for (final clue in pool) {
     if (_entailedByMap(clue, picked, objects, rooms)) continue;
-    picked.add(clue);
+    if (!addWithClosure(clue, picked, objects, rooms)) continue;
     if (_chainSolvable(
       g: g,
       rooms: rooms,

@@ -317,17 +317,24 @@ void main() {
       // reached. Issue #118 re-measure (2026-11-30): standard's retuned
       // maxNegatedClues 3 (issue #118's one authorized pass) measured
       // 22/100 at cap; the threshold keeps real headroom below that.
+      // Issue #117 re-measure (2026-11-30, ADR 0013): the closure skip
+      // drops the forced negated room cards at the top-up and the item-wins
+      // displacement replaces picked room-level cards at the earlier add
+      // sites, so the full negated window fills far more rarely — measured
+      // 3/100 at cap on standard and hard (negated averages 0.83 / 1.28
+      // per case); the thresholds keep headroom below the measurements
+      // while proving the caps are still reached.
       if (difficulty == Difficulty.standard) {
         expect(
           atCap.length,
-          greaterThanOrEqualTo(15),
+          greaterThanOrEqualTo(2),
           reason: 'standard: cap reached in only ${atCap.length}/100 cases',
         );
       }
       if (difficulty == Difficulty.hard) {
         expect(
           atCap.length,
-          greaterThanOrEqualTo(5),
+          greaterThanOrEqualTo(2),
           reason: 'hard: cap reached in only ${atCap.length}/100 cases',
         );
       }

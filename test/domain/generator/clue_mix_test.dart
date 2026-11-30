@@ -31,6 +31,41 @@ void main() {
     _ => null,
   };
 
+  /// The room ids [suspectId]'s clues in [cards] plus the visible map still
+  /// allow (issue #117's leave-one-out closure, computed independently of
+  /// the generator helper): all rooms, pinned by a positive InRoom, removed
+  /// by a negated one, narrowed to (or stripped of) the rooms holding an
+  /// item clue's kind.
+  Set<String> possibleRooms(
+    CaseData c,
+    String suspectId,
+    Iterable<Clue> cards,
+  ) {
+    var possible = {for (final r in c.rooms) r.id};
+    for (final card in cards) {
+      if (card.suspectId != suspectId) continue;
+      final id = objectIdOf(card);
+      if (card is InRoom) {
+        if (card.negated) {
+          possible = {...possible}..remove(card.roomId);
+        } else {
+          possible = possible.contains(card.roomId)
+              ? {card.roomId}
+              : <String>{};
+        }
+      } else if (id != null) {
+        final kindRooms = {
+          for (final o in c.objects)
+            if (o.kind == kindOf(c, id)) roomOf(c.rooms, o.pos)!,
+        };
+        possible = card.negated
+            ? ({...possible}..removeAll(kindRooms))
+            : possible.intersection(kindRooms).toSet();
+      }
+    }
+    return possible;
+  }
+
   for (final difficulty in Difficulty.values) {
     test('clue mix obeys the direction cap and the card rules '
         '($difficulty, issue #111)', () {
@@ -45,6 +80,16 @@ void main() {
       // visible fact) must survive the map-aware skip rules — a sweep
       // total of 0 would mean the skip over-blocked.
       var negatedRoomCardsTotal = 0;
+      // Issue #117 / ADR 0013: the four forced-shape counters — each
+      // shipped room-level card is tested leave-one-out against the
+      // possible-room set computed from the guest's OTHER cards plus the
+      // visible map (own-card terms only: under issue #118 no cross-guest
+      // room claim is derivable). All four are expected 0 once the
+      // generator selects room-level cards through the closure.
+      var forcedPositiveBeside = 0;
+      var forcedNegatedBeside = 0;
+      var forcedNegatedRoom = 0;
+      var forcedPositiveRoom = 0;
       // Issue #118: negated room cards beside ANOTHER guest's positive
       // InRoom for the same room are now legal (rooms hold several
       // guests — cross-guest room exclusion is no longer derivable), so
@@ -295,6 +340,31 @@ void main() {
               '$difficulty seed $seed ships a negated InRoom card '
               'forced by the guest\'s own negated BesideObject',
         );
+        // Issue #117: the leave-one-out forced-shape counting for this
+        // case (see the counter declarations above).
+        for (final card in c.clues) {
+          final others = [...c.clues]..remove(card);
+          final possible = possibleRooms(c, card.suspectId, others);
+          if (card is InRoom) {
+            if (card.negated) {
+              if (!possible.contains(card.roomId)) forcedNegatedRoom++;
+            } else if (possible.length <= 1) {
+              forcedPositiveRoom++;
+            }
+          } else if (card is BesideObject) {
+            final kindRooms = {
+              for (final o in c.objects)
+                if (o.kind == kindOf(c, card.objectId)) roomOf(c.rooms, o.pos)!,
+            };
+            final overlap = possible.intersection(kindRooms);
+            if (card.negated) {
+              if (overlap.isEmpty) forcedNegatedBeside++;
+            } else if (overlap.length == possible.length &&
+                possible.isNotEmpty) {
+              forcedPositiveBeside++;
+            }
+          }
+        }
         // Issue 113 pool rules: the rebuilt pool carries no tautology or
         // dead classes, and the kind-level dedup holds.
         final pool = cluePoolFor(c);
@@ -388,6 +458,35 @@ void main() {
               'InRoom card (over-aggressive skip)',
         );
       }
+      // Issue #117: all four forced shapes ship 0 (ADR 0013).
+      expect(
+        forcedPositiveBeside,
+        0,
+        reason:
+            '$difficulty sweep shipped $forcedPositiveBeside positive '
+            'BesideObject cards forced by the guest\'s other cards + map',
+      );
+      expect(
+        forcedNegatedBeside,
+        0,
+        reason:
+            '$difficulty sweep shipped $forcedNegatedBeside negated '
+            'BesideObject cards forced by the guest\'s other cards + map',
+      );
+      expect(
+        forcedNegatedRoom,
+        0,
+        reason:
+            '$difficulty sweep shipped $forcedNegatedRoom negated InRoom '
+            'cards forced by the guest\'s other cards + map',
+      );
+      expect(
+        forcedPositiveRoom,
+        0,
+        reason:
+            '$difficulty sweep shipped $forcedPositiveRoom positive InRoom '
+            'cards forced by the guest\'s other cards + map',
+      );
     });
   }
 }

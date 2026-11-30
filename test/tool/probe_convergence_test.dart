@@ -192,18 +192,20 @@ void main() {
       // again 2026-11-29 for issue #114 (ADR 0011 entailment skips); again
       // 2026-11-29 for issue #115 (hard 12 blocking items — the hard value
       // moved, easy/standard re-measured byte-identical); again 2026-11-29
-      // for issue #116 (ADR 0012 map-aware skips — the hard/112 value).
+      // for issue #116 (ADR 0012 map-aware skips — the hard/112 value);
+      // again 2026-11-30 for issue #117 (ADR 0013 possible-room closure,
+      // generator tag 8 — all three values regenerate).
       expect(
         digestOf(generateCase(difficulty: Difficulty.easy, seed: 1)),
-        '63af7af7fb2cb565',
+        '9a4cde0e044d3e9e',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.hard, seed: 112)),
-        '4bd17c162c10d27a',
+        'cc4305868e85f366',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.standard, seed: 20261119)),
-        'f9598ee07503b64f',
+        'd6e8dbe5b4d2ce2d',
       );
     });
 
@@ -276,16 +278,16 @@ void main() {
         expect(rows.length, 2);
         expect(rows[0].date, '2026-11-19');
         expect(rows[0].seed, 20261119);
-        expect(rows[0].digest, 'f9598ee07503b64f');
+        expect(rows[0].digest, 'd6e8dbe5b4d2ce2d');
         expect(rows[1].date, '2026-11-20');
         expect(rows[1].seed, 20261120);
-        expect(rows[1].digest, 'e5f65683fc56c865');
+        expect(rows[1].digest, '9b1cffd6b5c19d1b');
       },
     );
 
     test('an explicit single date prints the live digest (#72)', () {
       final rows = dailyRows(start: DateTime.utc(2026, 11, 19));
-      expect(rows.single.digest, 'f9598ee07503b64f');
+      expect(rows.single.digest, 'd6e8dbe5b4d2ce2d');
     });
 
     test('an explicit range is inclusive across a month boundary (#72)', () {
@@ -302,8 +304,8 @@ void main() {
       final rows = dailyRows(fromGolden: readGoldenEntries(goldenFileDefault));
       expect(
         formatDailyRows(rows),
-        '2026-11-19 20261119 -> f9598ee07503b64f\n'
-        '2026-11-20 20261120 -> e5f65683fc56c865',
+        '2026-11-19 20261119 -> d6e8dbe5b4d2ce2d\n'
+        '2026-11-20 20261120 -> 9b1cffd6b5c19d1b',
       );
     });
   });
@@ -329,7 +331,7 @@ void main() {
       final result = checkGolden(path);
       expect(
         result.drifted.single,
-        'drift easy/1 live=63af7af7fb2cb565 committed=deadbeefdeadbeef',
+        'drift easy/1 live=9a4cde0e044d3e9e committed=deadbeefdeadbeef',
       );
       expect(result.ok, isEmpty);
     });

@@ -202,7 +202,14 @@ void main() {
     // Re-measured 2026-11-30 for issue #118 (room capacity: the pipeline,
     // engine and pools regenerate; the sweep re-derived the pins to
     // standard/347, /831 and hard/89).
-    const pinnedExonerating = ['standard/347', 'standard/831', 'hard/89'];
+    // Re-measured 2026-11-30 for issue #117 (ADR 0013 possible-room
+    // closure, generator tag 8): standard/347 and /831 stopped shipping,
+    // hard/89 stands; the sweep (standard 1..1600, hard 1..500) re-derived
+    // the pins to standard/629, /1439 and hard/89. Bare exhausts measured
+    // en route (reported, not pinned): standard 131, 194, 377, 468, 662,
+    // 706, 954, 1159, 1162, 1317; hard 130, 157, 342 — all recovered by
+    // generateCaseWithRecovery at the interactive start path.
+    const pinnedExonerating = ['standard/629', 'standard/1439', 'hard/89'];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');

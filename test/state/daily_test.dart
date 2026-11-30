@@ -87,11 +87,16 @@ void main() {
     final notifier = container.read(gameControllerProvider.notifier);
 
     // Evidence re-measured 2026-11-30 (issue #118 room capacity, generator
-    // tag 7): both former corridor date-seeds still generate in window 0
-    // (stored seeds re-measured: 933139392 / 2018002810), so the daily
-    // start needs no recovery for these dates. The 2031 corridor found on
-    // 2026-11-28 (2031-10-23) is dissolved by the re-tuned pipeline: it
-    // now generates bare in window 0 (stored seed 1024217704).
+    // tag 7) and again the same day (issue #117 ADR 0013 possible-room
+    // closure, generator tag 8): both former corridor date-seeds still
+    // generate in window 0 and the stored seeds are unchanged
+    // (933139392 / 2018002810), so the daily start needs no recovery for
+    // these dates — the ADR 0013 skips move shipped cards, not the
+    // attempt-to-success outcome. The 2031 corridor found on 2026-11-28
+    // (2031-10-23) stays dissolved: it still generates bare in window 0
+    // (stored seed 1024217704). The full 2019–2060 corridor sweep
+    // re-measured the same day in year slices: 131 corridor dates, all
+    // recovered, none unrecovered (36/26/31/38 across the four slices).
     // dailySeedFor itself is untouched.
     final first = <String, int>{};
     for (final date in const ['2031-09-28', '2047-04-01']) {

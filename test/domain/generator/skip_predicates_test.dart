@@ -553,4 +553,420 @@ void main() {
   // with rooms holding several guests, another guest's positive InRoom no
   // longer forces a negated room card, so cross-guest room-exclusion cards
   // become informative and may ship.
+
+  // Issue #117 / ADR 0013 fixtures: three rooms so a kind can span two of
+  // them (piano in r0 and r2, lamp in r0 and r1) while others sit in one
+  // (table in r1, portrait in r0). The closure narrows item kinds by their
+  // rooms, so both topologies need coverage.
+  const closureRooms = [
+    RoomDef(
+      id: 'r0',
+      name: 'Library',
+      cells: [(row: 0, col: 0), (row: 0, col: 1), (row: 1, col: 1)],
+    ),
+    RoomDef(
+      id: 'r1',
+      name: 'Kitchen',
+      cells: [(row: 2, col: 1), (row: 3, col: 1)],
+    ),
+    RoomDef(
+      id: 'r2',
+      name: 'Study',
+      cells: [(row: 4, col: 1), (row: 5, col: 1)],
+    ),
+  ];
+  const closureObjects = [
+    ObjectDef(id: 'o0', kind: ObjectKind.piano, pos: (row: 0, col: 0)),
+    ObjectDef(id: 'o1', kind: ObjectKind.piano, pos: (row: 4, col: 1)),
+    ObjectDef(id: 'o2', kind: ObjectKind.lamp, pos: (row: 2, col: 1)),
+    ObjectDef(id: 'o3', kind: ObjectKind.table, pos: (row: 3, col: 1)),
+    ObjectDef(id: 'o4', kind: ObjectKind.portrait, pos: (row: 1, col: 1)),
+    ObjectDef(id: 'o5', kind: ObjectKind.lamp, pos: (row: 0, col: 1)),
+  ];
+
+  test('ADR 0013: the possible set starts at every room and narrows per '
+      'card shape', () {
+    expect(possibleRoomsFor('s1', [], closureObjects, closureRooms), {
+      'r0',
+      'r1',
+      'r2',
+    });
+    final pinned = [
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+    ];
+    expect(possibleRoomsFor('s1', pinned, closureObjects, closureRooms), {
+      'r1',
+    });
+    final excluded = [
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
+    ];
+    expect(possibleRoomsFor('s1', excluded, closureObjects, closureRooms), {
+      'r0',
+      'r2',
+    });
+    final multiRoomKind = [
+      const BesideObject(suspectId: 's1', objectId: 'o0', negated: false),
+    ];
+    expect(
+      possibleRoomsFor('s1', multiRoomKind, closureObjects, closureRooms),
+      {'r0', 'r2'},
+      reason: 'a positive item card narrows to the kind\'s rooms',
+    );
+    final singleRoomKind = [
+      const NearObject(suspectId: 's1', objectId: 'o3', negated: false),
+    ];
+    expect(
+      possibleRoomsFor('s1', singleRoomKind, closureObjects, closureRooms),
+      {'r1'},
+    );
+    final negBesideKind = [
+      const BesideObject(suspectId: 's1', objectId: 'o2', negated: true),
+    ];
+    expect(
+      possibleRoomsFor('s1', negBesideKind, closureObjects, closureRooms),
+      {'r2'},
+      reason: 'a negated beside card removes the kind\'s rooms',
+    );
+    final otherGuest = [
+      const InRoom(suspectId: 's2', roomId: 'r0', negated: false),
+    ];
+    expect(possibleRoomsFor('s1', otherGuest, closureObjects, closureRooms), {
+      'r0',
+      'r1',
+      'r2',
+    }, reason: 'no cross-guest room claims under issue #118');
+    final noRoomStatement = [
+      SameRow(suspectId: 's1', targetId: victimId, negated: true),
+      DirectionClue(
+        suspectId: 's1',
+        targetId: 's2',
+        direction: Direction.north,
+        negated: false,
+      ),
+    ];
+    expect(
+      possibleRoomsFor('s1', noRoomStatement, closureObjects, closureRooms),
+      {'r0', 'r1', 'r2'},
+      reason: 'row and direction cards carry no room statement',
+    );
+    final conflictingPin = [
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+    ];
+    expect(
+      possibleRoomsFor('s1', conflictingPin, closureObjects, closureRooms),
+      isEmpty,
+      reason: 'a pin onto an already-excluded room (synthetic fixture only)',
+    );
+  });
+
+  test('ADR 0013 forced skip: negated InRoom by the possible set', () {
+    final pinnedToR1 = [
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+    ];
+    expect(
+      forcedByPossibleRooms(
+        const InRoom(suspectId: 's1', roomId: 'r0', negated: true),
+        pinnedToR1,
+        closureObjects,
+        closureRooms,
+      ),
+      isTrue,
+      reason: 'r0 lies outside the only possible room',
+    );
+    expect(
+      forcedByPossibleRooms(
+        const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
+        pinnedToR1,
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'the guest\'s own possible room is never forced away',
+    );
+    final multiRoomAnchor = [
+      const NearObject(suspectId: 's1', objectId: 'o0', negated: false),
+    ];
+    expect(
+      forcedByPossibleRooms(
+        const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
+        multiRoomAnchor,
+        closureObjects,
+        closureRooms,
+      ),
+      isTrue,
+      reason: 'the piano anchor already keeps s1 out of r1',
+    );
+    expect(
+      forcedByPossibleRooms(
+        const InRoom(suspectId: 's1', roomId: 'r2', negated: true),
+        multiRoomAnchor,
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'r2 still holds a piano: both cards informative',
+    );
+  });
+
+  test('ADR 0013 forced skip: positive InRoom by the possible set', () {
+    final singleRoomAnchor = [
+      const NearObject(suspectId: 's1', objectId: 'o3', negated: false),
+    ];
+    expect(
+      forcedByPossibleRooms(
+        const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+        singleRoomAnchor,
+        closureObjects,
+        closureRooms,
+      ),
+      isTrue,
+      reason: 'the lamp-only room already pins s1 (the 25/23/5 class)',
+    );
+    final multiRoomAnchor = [
+      const NearObject(suspectId: 's1', objectId: 'o0', negated: false),
+    ];
+    expect(
+      forcedByPossibleRooms(
+        const InRoom(suspectId: 's1', roomId: 'r0', negated: false),
+        multiRoomAnchor,
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'two piano rooms left: the room card adds the pin',
+    );
+    expect(
+      forcedByPossibleRooms(
+        const InRoom(suspectId: 's1', roomId: 'r0', negated: false),
+        const [],
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'nothing picked, nothing forced',
+    );
+  });
+
+  test('ADR 0013 forced skip: BesideObject of either polarity by the '
+      'possible set', () {
+    final multiRoomAnchor = [
+      const NearObject(suspectId: 's1', objectId: 'o0', negated: false),
+    ];
+    expect(
+      forcedByPossibleRooms(
+        const BesideObject(suspectId: 's1', objectId: 'o1', negated: false),
+        multiRoomAnchor,
+        closureObjects,
+        closureRooms,
+      ),
+      isTrue,
+      reason: 'every piano room is already the whole possible set',
+    );
+    expect(
+      forcedByPossibleRooms(
+        const BesideObject(suspectId: 's1', objectId: 'o2', negated: false),
+        multiRoomAnchor,
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'the possible set holds a room without a lamp',
+    );
+    final pinnedToR0 = [
+      const InRoom(suspectId: 's1', roomId: 'r0', negated: false),
+    ];
+    expect(
+      forcedByPossibleRooms(
+        const BesideObject(suspectId: 's1', objectId: 'o3', negated: true),
+        pinnedToR0,
+        closureObjects,
+        closureRooms,
+      ),
+      isTrue,
+      reason: 'r0 holds no table: the exclusion is already settled',
+    );
+    expect(
+      forcedByPossibleRooms(
+        const BesideObject(suspectId: 's1', objectId: 'o3', negated: true),
+        [const InRoom(suspectId: 's1', roomId: 'r1', negated: false)],
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'r1 holds a table: both cards informative (the #113-kept class)',
+    );
+    expect(
+      forcedByPossibleRooms(
+        const BesideObject(suspectId: 's1', objectId: 'o2', negated: true),
+        const [],
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'nothing picked, nothing forced',
+    );
+  });
+
+  test('ADR 0013: cell-level and row candidates are never forced', () {
+    final multiRoomAnchor = [
+      const NearObject(suspectId: 's1', objectId: 'o0', negated: false),
+    ];
+    expect(
+      forcedByPossibleRooms(
+        const NearObject(suspectId: 's1', objectId: 'o2', negated: false),
+        multiRoomAnchor,
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'on/near/sole carry cell-level facts (the protected pairs)',
+    );
+    expect(
+      forcedByPossibleRooms(
+        SameRow(suspectId: 's1', targetId: victimId, negated: true),
+        multiRoomAnchor,
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'rows and directions carry no room statement',
+    );
+    // The possible-nonempty guard of the positive beside check: an empty
+    // leave-one-out set (synthetic conflicting fixture) never marks the
+    // card forced.
+    final conflictingPin = [
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+    ];
+    expect(
+      forcedByPossibleRooms(
+        const BesideObject(suspectId: 's1', objectId: 'o2', negated: false),
+        conflictingPin,
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+    );
+  });
+
+  test('ADR 0013: the item card displaces the room card it settles '
+      '(count-neutral swap)', () {
+    final picked = <Clue>[
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+    ];
+    expect(
+      addWithClosure(
+        const NearObject(suspectId: 's1', objectId: 'o3', negated: false),
+        picked,
+        closureObjects,
+        closureRooms,
+      ),
+      isTrue,
+    );
+    expect(picked, hasLength(1), reason: 'the swap kept the count');
+    expect(picked.single, isA<NearObject>());
+  });
+
+  test('ADR 0013: a negated BesideObject arrival displaces the negated '
+      'room card it settles', () {
+    // The portrait's single room lies inside the piano's two: once the
+    // piano exclusion is held, the portrait exclusion is implied.
+    final picked = <Clue>[
+      const BesideObject(suspectId: 's1', objectId: 'o4', negated: true),
+    ];
+    expect(
+      addWithClosure(
+        const BesideObject(suspectId: 's1', objectId: 'o0', negated: true),
+        picked,
+        closureObjects,
+        closureRooms,
+      ),
+      isTrue,
+    );
+    expect(picked, hasLength(1));
+    expect((picked.single as BesideObject).objectId, 'o0');
+  });
+
+  test('ADR 0013: no displacement when the arriving item card settles '
+      'nothing (the informative pair ships)', () {
+    final picked = <Clue>[
+      const InRoom(suspectId: 's1', roomId: 'r0', negated: false),
+      const NearObject(suspectId: 's1', objectId: 'o0', negated: false),
+    ];
+    expect(
+      addWithClosure(
+        const NearObject(suspectId: 's1', objectId: 'o1', negated: false),
+        picked,
+        closureObjects,
+        closureRooms,
+      ),
+      isTrue,
+    );
+    expect(picked, hasLength(3));
+    expect(
+      picked.whereType<InRoom>(),
+      hasLength(1),
+      reason: 'the near card adds a new cell fact, not a room statement',
+    );
+  });
+
+  test(
+    'ADR 0013: the displacement only touches the arriving card\'s guest',
+    () {
+      final picked = <Clue>[
+        const InRoom(suspectId: 's2', roomId: 'r1', negated: false),
+      ];
+      expect(
+        addWithClosure(
+          const NearObject(suspectId: 's1', objectId: 'o3', negated: false),
+          picked,
+          closureObjects,
+          closureRooms,
+        ),
+        isTrue,
+      );
+      expect(picked, hasLength(2), reason: 's2\'s room card is not s1\'s');
+    },
+  );
+
+  test('ADR 0013: addWithClosure skips room-level cards the picked set '
+      'settles and keeps settled candidates out', () {
+    final pinnedToR1 = <Clue>[
+      const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
+    ];
+    expect(
+      addWithClosure(
+        const InRoom(suspectId: 's1', roomId: 'r0', negated: true),
+        pinnedToR1,
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'a room-card arrival is no displacer; the skip applies',
+    );
+    final pianoAnchor = <Clue>[
+      const NearObject(suspectId: 's1', objectId: 'o0', negated: false),
+    ];
+    expect(
+      addWithClosure(
+        const InRoom(suspectId: 's1', roomId: 'r1', negated: true),
+        pianoAnchor,
+        closureObjects,
+        closureRooms,
+      ),
+      isFalse,
+      reason: 'r1 is already excluded by the piano anchor',
+    );
+    expect(
+      addWithClosure(
+        const NearObject(suspectId: 's1', objectId: 'o3', negated: false),
+        <Clue>[],
+        closureObjects,
+        closureRooms,
+      ),
+      isTrue,
+      reason: 'cell-level arrivals with nothing settled are added',
+    );
+  });
 }
