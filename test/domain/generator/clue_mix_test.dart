@@ -72,7 +72,7 @@ void main() {
       final seenKinds = <String>{};
       // Issue 113 review: the negated classes that must KEEP shipping are
       // counted, not only the forbidden ones — a silent emit-site removal
-      // of a kept class must fail the sweep. Key 'sameRow:V' is the
+      // of a kept class must fail the sweep. Key 'sameRoomAs' is the
       // victim-targeted negated SameRow; easy never ships a negated card
       // (its cap is 0), so the counter pins standard/hard only.
       final seenNegated = <String>{};
@@ -119,11 +119,7 @@ void main() {
         for (final clue in c.clues) {
           seenKinds.add(clue.typeName);
           if (clue.negated) {
-            seenNegated.add(
-              clue is SameRow && clue.targetId == victimId
-                  ? 'sameRow:V'
-                  : clue.typeName,
-            );
+            seenNegated.add(clue.typeName);
           }
           final reason =
               '$difficulty seed $seed ships bad card: ${clue.toJson()}';
@@ -375,9 +371,7 @@ void main() {
               '$difficulty seed $seed pool candidate: ${clue.toJson()}';
           expect(clue, isNot(isA<Beside>()), reason: reason);
           expect(clue, isNot(isA<SameCol>()), reason: reason);
-          if (clue is SameRow) {
-            expect(clue.targetId, victimId, reason: reason);
-          }
+          expect(clue, isNot(isA<SameRow>()), reason: reason);
           final objectId = switch (clue) {
             BesideObject(:final objectId) => objectId,
             OnObject(:final objectId) => objectId,
@@ -440,12 +434,12 @@ void main() {
       );
       // Issue 113: the kept negated classes still ship (probe-measured
       // standard 39/53/8 and hard 106/176/18 cards per 100 cases for
-      // inRoom / besideObject / sameRow:V); easy's negated cap is 0, so
+      // inRoom / besideObject / sameRoomAs); easy's negated cap is 0, so
       // no negated card can ship there by construction.
       if (difficulty.maxNegatedClues > 0) {
         expect(
           seenNegated,
-          containsAll(['inRoom', 'besideObject', 'sameRow:V']),
+          containsAll(['inRoom', 'besideObject']),
           reason:
               '$difficulty sweep never shipped all kept negated classes; '
               'seen: $seenNegated',

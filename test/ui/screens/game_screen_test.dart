@@ -39,9 +39,10 @@ final CaseData fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
 /// longer ships a negated card). Seed 19 ships one, with a negated InRoom
 /// card first for the issue-16 test, its first guest off the last column
 /// and another guest on the last column for the issue-19/22 geometry
-/// proofs. Shared by every standard pumpGame / startNewCase below so the
+/// proofs. Re-pinned 2026-12-01 for issue #119 (20 -> 26: tag 9 reshuffled
+/// the standard cases). Shared by every standard pumpGame / startNewCase below so the
 /// helpers and the assertions read one case.
-const standardFixtureSeed = 20;
+const standardFixtureSeed = 26;
 
 final CaseData standardCase = generateCase(
   difficulty: Difficulty.standard,
@@ -1245,6 +1246,19 @@ void main() {
       BesideObject(:final suspectId, :final objectId) => BesideObject(
         suspectId: suspectId,
         objectId: objectId,
+        negated: false,
+      ),
+      SameRoomAs(:final suspectId, :final targetId) => SameRoomAs(
+        suspectId: suspectId,
+        targetId: targetId,
+        negated: false,
+      ),
+      // Seated ships negated only (issue 119): its positive form has no
+      // template, so the counterpart check uses the room-neutral InLine.
+      Seated(:final suspectId) => InLine(
+        suspectId: suspectId,
+        index: 0,
+        isCol: false,
         negated: false,
       ),
       // The object-cell kinds (issue 111) never ship negated, so the first

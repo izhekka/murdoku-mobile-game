@@ -463,6 +463,8 @@ class Deducer {
     // Room- and object-anchored kinds are unary masks; the target-bearing
     // kinds resolve their target (victim = known strip, suspect = relation).
     if (clue is InRoom || clue is BesideObject) return _roomAnchored(s, clue);
+    final unary = _lineOrSeated(s, clue);
+    if (unary != null) return unary;
     final objectCell = _objectCellAnchored(s, clue);
     if (objectCell != null) return objectCell;
     return _targetAnchored(s, clue);
@@ -570,8 +572,60 @@ class Deducer {
     return m;
   }
 
+  /// The issue-119 unary kinds ([Seated], [InLine]); null for any other
+  /// kind. Both are plain masks through [_keep]; neither narrows rooms.
+  bool? _lineOrSeated(_State s, Clue clue) {
+    if (clue is Seated) return _seatedAnchored(s, clue);
+    if (clue is InLine) {
+      final houses = clue.isCol ? _env.colMask : _env.rowMask;
+      return _keep(
+        s,
+        _env.indexOf[clue.suspectId]!,
+        houses[clue.index],
+        clue.negated,
+      );
+    }
+    return null;
+  }
+
+  /// Seated keeps (or, negated, drops) the occupiable cells.
+  bool _seatedAnchored(_State s, Seated clue) {
+    final m = _Mask();
+    for (final o in _env.objectById.values) {
+      if (o.occupiable) m.set(_env.cellOf(o.pos));
+    }
+    return _keep(s, _env.indexOf[clue.suspectId]!, m, clue.negated);
+  }
+
+  /// Arc-consistent SameRoomAs: a cell survives positive when the other
+  /// guest can still take a cell of the same room, negated when the other
+  /// guest can still take a cell outside that room.
+  bool _relSameRoom(_State s, int si, int ti, bool negated) {
+    final changed = _sameRoomPass(s, si, ti, negated);
+    return _sameRoomPass(s, ti, si, negated) || changed;
+  }
+
+  bool _sameRoomPass(_State s, int i, int other, bool negated) {
+    final t = s.cands[other];
+    var changed = false;
+    for (final c in s.cands[i].cells(_env.n)) {
+      final room = _env.cellRoomMask[c];
+      final supported = negated
+          ? (t.lo & ~room.lo) != 0 || (t.hi & ~room.hi) != 0
+          : _hits(t, room);
+      if (!supported) {
+        s.cands[i].clear(c);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   bool _targetAnchored(_State s, Clue clue) {
     final si = _env.indexOf[clue.suspectId]!;
+    if (clue is SameRoomAs) {
+      return _relSameRoom(s, si, _env.indexOf[clue.targetId]!, clue.negated);
+    }
     if (clue is SameRow) {
       return _targetRowCol(s, si, clue.targetId, clue.negated, cols: false);
     }

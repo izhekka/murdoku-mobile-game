@@ -38,7 +38,8 @@ bool _holds(
   required List<RoomDef> rooms,
   required List<ObjectDef> objects,
 }) {
-  if (clue is InRoom) return _roomHolds(clue.roomId, suspectPos, rooms);
+  final unary = _unaryHolds(clue, suspectPos, placement, rooms, objects);
+  if (unary != null) return unary;
   if (clue is BesideObject) {
     // UX-8 / ADR 0004, type-anchored per issue 113: the item clue means the
     // guest's room holds some instance of the item's kind — never
@@ -73,6 +74,46 @@ bool _holds(
     victimPos: victimPos,
     rooms: rooms,
   );
+}
+
+/// The room- and position-anchored kinds' raw predicate ([InRoom] plus the
+/// issue-119 [Seated], [InLine] and [SameRoomAs]); null when [clue] is none
+/// of them.
+bool? _unaryHolds(
+  Clue clue,
+  Pos suspectPos,
+  Map<String, Pos> placement,
+  List<RoomDef> rooms,
+  List<ObjectDef> objects,
+) => switch (clue) {
+  InRoom(:final roomId) => _roomHolds(roomId, suspectPos, rooms),
+  SameRoomAs() => _sameRoomHolds(clue, suspectPos, placement, rooms),
+  _ => _lineOrSeatHolds(clue, suspectPos, objects),
+};
+
+/// [InLine] and [Seated]; null for every other kind.
+bool? _lineOrSeatHolds(Clue clue, Pos suspectPos, List<ObjectDef> objects) =>
+    switch (clue) {
+      Seated() => objects.any((o) => o.occupiable && o.pos == suspectPos),
+      InLine() => _lineHolds(clue, suspectPos),
+      _ => null,
+    };
+
+/// [InLine]: the guest stands in the named row or column.
+bool _lineHolds(InLine clue, Pos suspectPos) =>
+    (clue.isCol ? suspectPos.col : suspectPos.row) == clue.index;
+
+/// [SameRoomAs]: the guest and the target guest share a room.
+bool _sameRoomHolds(
+  SameRoomAs clue,
+  Pos suspectPos,
+  Map<String, Pos> placement,
+  List<RoomDef> rooms,
+) {
+  final target =
+      placement[clue.targetId] ??
+      (throw ArgumentError('unknown target id: ${clue.targetId}'));
+  return roomOf(rooms, suspectPos) == roomOf(rooms, target);
 }
 
 /// The issue-111 object-cell kinds' raw predicate (type-anchored per issue

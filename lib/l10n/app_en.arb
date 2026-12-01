@@ -100,6 +100,39 @@
       }
     }
   },
+  "clueSameRoomAs": "— in the same room as {target}",
+  "@clueSameRoomAs": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "clueSameRoomAsNot": "— ~not~ in the same room as {target}",
+  "@clueSameRoomAsNot": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "clueSeatedNot": "— ~not~ sitting on a chair or sofa",
+  "clueInRow": "— in row {number}",
+  "@clueInRow": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "clueInCol": "— in column {number}",
+  "@clueInCol": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "clueDirection": "— {direction} of {target}",
   "@clueDirection": {
     "placeholders": {

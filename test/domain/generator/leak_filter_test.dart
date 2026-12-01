@@ -58,18 +58,13 @@ void main() {
             );
           }
           // 3./4. victim-target SameCol and Beside in both polarities.
-          if (clue is SameCol || clue is Beside) {
+          if (clue is SameCol || clue is Beside || clue is SameRow) {
             expect(json['targetId'], isNot(victimId), reason: reason);
           }
-          // Defensive: victim-target cards must be exactly the permitted
-          // kinds (SameRow positive/negated, DirectionClue positive/negated)
-          // — never SameCol/Beside, never a positive victim's-room InRoom.
+          // Issue 119 / ADR 0015: victim-target cards are DirectionClue
+          // only — SameRow(victim) is forbidden in both polarities.
           if (json['targetId'] == victimId) {
-            expect(
-              clue,
-              anyOf(isA<DirectionClue>(), isA<SameRow>()),
-              reason: reason,
-            );
+            expect(clue, isA<DirectionClue>(), reason: reason);
           }
         }
       }
@@ -123,6 +118,11 @@ void main() {
           if (clue is SameCol || clue is Beside) {
             expect(clue.toJson()['targetId'], isNot(victimId), reason: reason);
           }
+          // Issue 119 / ADR 0015: no SameRow toward the victim, either
+          // polarity, in the pool either.
+          if (clue is SameRow) {
+            expect(clue.targetId, isNot(victimId), reason: reason);
+          }
         }
       }
     }
@@ -139,8 +139,8 @@ void main() {
     ];
     final pool = <Clue>[
       const InRoom(suspectId: 's1', roomId: 'r0', negated: false),
-      const SameRow(suspectId: 's0', targetId: victimId, negated: false),
-      const SameRow(suspectId: 's0', targetId: 's1', negated: false),
+      const InLine(suspectId: 's0', index: 1, isCol: false, negated: false),
+      const SameRoomAs(suspectId: 's0', targetId: 's1', negated: false),
     ];
     // An already-covered suspect keeps his card and gains no duplicate.
     final pruned = <Clue>[
@@ -156,7 +156,7 @@ void main() {
     // The uncovered suspect takes the FIRST pool candidate naming him.
     expect(
       covered.where((cl) => cl.suspectId == 's0').single,
-      const SameRow(suspectId: 's0', targetId: victimId, negated: false),
+      const InLine(suspectId: 's0', index: 1, isCol: false, negated: false),
     );
     // A suspect with no pool candidate at all: the attempt is dropped.
     final stranger = [
@@ -209,7 +209,10 @@ void main() {
     // en route (reported, not pinned): standard 131, 194, 377, 468, 662,
     // 706, 954, 1159, 1162, 1317; hard 130, 157, 342 — all recovered by
     // generateCaseWithRecovery at the interactive start path.
-    const pinnedExonerating = ['standard/629', 'standard/1439', 'hard/89'];
+    // Re-measured 2026-12-01 for issue #119 (ADR 0015, generator tag 9):
+    // every pin stopped shipping; the sweep re-derived standard/15, /23
+    // and hard/14.
+    const pinnedExonerating = ['standard/15', 'standard/23', 'hard/14'];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');

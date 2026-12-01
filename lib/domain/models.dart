@@ -534,6 +534,88 @@ class SoleNearObject extends Clue {
   Map<String, Object?> toJson() => {...super.toJson(), 'objectId': objectId};
 }
 
+/// Same room as another guest ([targetId] is a guest, never [victimId]).
+/// Narrows no possible rooms (issue 119): it relates two guests, not a
+/// guest to a named room.
+class SameRoomAs extends Clue {
+  const SameRoomAs({
+    required super.suspectId,
+    required this.targetId,
+    required super.negated,
+  });
+
+  final String targetId;
+
+  @override
+  String get typeName => 'sameRoomAs';
+
+  @override
+  bool operator ==(Object other) =>
+      other is SameRoomAs &&
+      other.suspectId == suspectId &&
+      other.negated == negated &&
+      other.targetId == targetId;
+
+  @override
+  int get hashCode => Object.hash(SameRoomAs, suspectId, negated, targetId);
+
+  @override
+  Map<String, Object?> toJson() => {...super.toJson(), 'targetId': targetId};
+}
+
+/// On an occupiable cell (chair or sofa). The generator ships the negated
+/// form only ("didn't sit", issue 119).
+class Seated extends Clue {
+  const Seated({required super.suspectId, required super.negated});
+
+  @override
+  String get typeName => 'seated';
+
+  @override
+  bool operator ==(Object other) =>
+      other is Seated &&
+      other.suspectId == suspectId &&
+      other.negated == negated;
+
+  @override
+  int get hashCode => Object.hash(Seated, suspectId, negated);
+}
+
+/// In row or column [index] (zero-based; [isCol] picks the axis). The
+/// generator ships the positive form only (issue 119).
+class InLine extends Clue {
+  const InLine({
+    required super.suspectId,
+    required this.index,
+    required this.isCol,
+    required super.negated,
+  });
+
+  final int index;
+  final bool isCol;
+
+  @override
+  String get typeName => 'inLine';
+
+  @override
+  bool operator ==(Object other) =>
+      other is InLine &&
+      other.suspectId == suspectId &&
+      other.negated == negated &&
+      other.index == index &&
+      other.isCol == isCol;
+
+  @override
+  int get hashCode => Object.hash(InLine, suspectId, negated, index, isCol);
+
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'index': index,
+    'isCol': isCol,
+  };
+}
+
 /// Clue builders keyed by the persisted `type` discriminant: one entry per
 /// [Clue] subtype, each reading its own fields from the clue JSON.
 final _clueBuilders = <String, Clue Function(Map<String, Object?> json)>{
@@ -581,6 +663,21 @@ final _clueBuilders = <String, Clue Function(Map<String, Object?> json)>{
   'soleNearObject': (json) => SoleNearObject(
     suspectId: json['suspectId'] as String,
     objectId: json['objectId'] as String,
+    negated: json['negated'] as bool,
+  ),
+  'sameRoomAs': (json) => SameRoomAs(
+    suspectId: json['suspectId'] as String,
+    targetId: json['targetId'] as String,
+    negated: json['negated'] as bool,
+  ),
+  'seated': (json) => Seated(
+    suspectId: json['suspectId'] as String,
+    negated: json['negated'] as bool,
+  ),
+  'inLine': (json) => InLine(
+    suspectId: json['suspectId'] as String,
+    index: json['index'] as int,
+    isCol: json['isCol'] as bool,
     negated: json['negated'] as bool,
   ),
 };

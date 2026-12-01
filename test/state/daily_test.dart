@@ -97,7 +97,8 @@ void main() {
     // (stored seed 1024217704). The full 2019–2060 corridor sweep
     // re-measured the same day in year slices: 131 corridor dates, all
     // recovered, none unrecovered (36/26/31/38 across the four slices).
-    // dailySeedFor itself is untouched.
+    // Re-measured 2026-12-01 (issue #119, tag 9): 2031-09-28 now stores
+    // 1243490650; 2047-04-01 stores 1884598929. dailySeedFor itself is untouched.
     final first = <String, int>{};
     for (final date in const ['2031-09-28', '2047-04-01']) {
       final bare = generateCase(
@@ -106,7 +107,7 @@ void main() {
       );
       expect(
         bare.seed,
-        date == '2031-09-28' ? 933139392 : 2018002810,
+        date == '2031-09-28' ? 1243490650 : 1884598929,
         reason: '$date must generate in window 0 (former corridor date)',
       );
       first[date] = bare.seed;

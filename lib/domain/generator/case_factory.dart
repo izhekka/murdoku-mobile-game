@@ -76,7 +76,16 @@ const _retryBudget = 40;
 /// room-level cards it settles; the issue's "tag 6 -> 7" was superseded by
 /// #118's landed state, so the +1-from-main rule puts the tag 7 -> 8):
 /// stored pools regenerate on next load.
-const casePoolGeneratorTag = 8;
+/// Re-pinned 2026-12-01 for issue #119 (ADR 0015: no victim-row cards, a
+/// direct-pin cap of 2, the SameRoomAs/Seated/InLine kinds and a few-kinds
+/// spread board): the +1-from-main rule puts the tag 8 -> 9; stored pools
+/// regenerate on next load.
+const casePoolGeneratorTag = 9;
+
+/// Issue 119 / ADR 0015: most guests a shipped set may pin to one room
+/// DIRECTLY (a positive room card or a positive item card on a kind that
+/// stands in one room only).
+const _maxDirectPins = 2;
 
 /// The per-case cap on `DirectionClue` cards of any polarity (issue 111).
 /// Only the positive side can approach it — negated directions are not
@@ -206,6 +215,12 @@ CaseData? _attempt(Difficulty difficulty, int seed, int widen) {
   if (prep == null) return null;
   final clues = _buildClueSet(difficulty, prep, widen, rng);
   if (clues == null) return null;
+  // Issue 119 / ADR 0015: too many directly pinned guests lets the player
+  // name the accused by elimination; the retry/widen loop continues.
+  if (directPinnedGuests(clues, prep.objects, prep.rooms).length >
+      _maxDirectPins) {
+    return null;
+  }
 
   return CaseData(
     seed: seed,
@@ -314,9 +329,40 @@ Pos? _pickVictimPos(RoomDef victimRoom, Map<String, Pos> solution, Random rng) {
   return empty.first;
 }
 
-/// Places the difficulty's furniture over the free cells. Returns null when
-/// the layout cannot host the full blocking count (the caller drops the
-/// attempt).
+/// Issue 119 board shape: blocking kinds per difficulty (seats add the two
+/// occupiable kinds, so standard and hard stay at 6 kinds or fewer). Easy
+/// keeps a small pool; hard draws 3 or 4.
+int _blockingKindCount(Difficulty difficulty, Random rng) =>
+    switch (difficulty) {
+      Difficulty.easy => 3,
+      Difficulty.standard => 3 + rng.nextInt(2),
+      Difficulty.hard => 3 + rng.nextInt(2),
+    };
+
+/// One kind of the board plan: how many copies, and whether guests may sit
+/// on them.
+typedef _KindPlan = ({ObjectKind kind, int count, bool occupiable});
+
+/// Splits [total] copies over [kinds] as evenly as possible (earlier kinds
+/// take the remainder).
+List<_KindPlan> _splitKinds(
+  List<ObjectKind> kinds,
+  int total,
+  bool occupiable,
+) => [
+  for (var i = 0; i < kinds.length; i++)
+    (
+      kind: kinds[i],
+      count: total ~/ kinds.length + (i < total % kinds.length ? 1 : 0),
+      occupiable: occupiable,
+    ),
+];
+
+/// Places the difficulty's furniture (issue 119): few kinds, each kind's
+/// copies spread over 2-3 rooms (never every room), same total item count.
+/// Returns null when a room runs out of free cells or every kind stands in
+/// the victim's room (item cards for the victim room's kinds stay banned,
+/// issue #93) — the caller drops the attempt.
 List<ObjectDef>? _buildObjects(
   Difficulty difficulty,
   List<RoomDef> rooms,
@@ -324,13 +370,21 @@ List<ObjectDef>? _buildObjects(
   Pos victimPos,
   Random rng,
 ) {
-  final occupied = solution.values.toSet();
-  final allCells = [
-    for (final room in rooms)
-      for (final cell in room.cells) cell,
-  ]..shuffle(rng);
-  final used = <Pos>{victimPos};
-  final occupiableKinds = occupiableKindsList..shuffle(rng);
+  final free = {
+    for (final room in rooms) room.id: ([...room.cells]..shuffle(rng)),
+  };
+  free[roomOf(rooms, victimPos)]!.remove(victimPos);
+  final objects = <ObjectDef>[];
+  final guestCells = solution.values.toSet();
+  for (final plan in _boardPlan(difficulty, rng)) {
+    if (!_placeKind(plan, rooms, free, guestCells, objects, rng)) return null;
+  }
+  return _hasKindOutside(objects, rooms, victimPos) ? objects : null;
+}
+
+/// The board's kind plans: seats first, then the blocking kinds.
+List<_KindPlan> _boardPlan(Difficulty difficulty, Random rng) {
+  final seatKinds = occupiableKindsList..shuffle(rng);
   final blockingKinds =
       ObjectKind.values
           .where(
@@ -338,125 +392,72 @@ List<ObjectDef>? _buildObjects(
           )
           .toList()
         ..shuffle(rng);
-  final objects = <ObjectDef>[];
-  _placeOccupiable(
-    objects,
-    allCells,
-    used,
-    occupiableKinds,
-    difficulty.occupiableCount,
-  );
-  final blockingSequence = blockingSequenceFor(difficulty, rng, blockingKinds);
-  _placeBlocking(
-    objects,
-    allCells,
-    used,
-    occupied,
-    blockingSequence,
-    difficulty.objectCount,
-  );
-  if (objects.length < difficulty.objectCount) return null;
-  return objects;
-}
-
-/// Occupiable items first: on empty cells or under solution guests.
-void _placeOccupiable(
-  List<ObjectDef> objects,
-  List<Pos> allCells,
-  Set<Pos> used,
-  List<ObjectKind> kinds,
-  int count,
-) {
-  for (final cell in allCells) {
-    if (objects.length >= count) break;
-    if (used.contains(cell)) continue;
-    used.add(cell); // occupiable cells are taken even when under a guest
-    objects.add(
-      ObjectDef(
-        id: 'o${objects.length}',
-        kind: kinds[objects.length % kinds.length],
-        pos: cell,
-        occupiable: true,
-      ),
-    );
-  }
-}
-
-/// The blocking placement sequence for [difficulty] (issue #115): hard
-/// draws its per-kind repeated-kind sequence (every rng draw happens ONLY
-/// on this path); easy/standard keep today's one-slot-per-kind list so
-/// their rng streams — and byte-for-byte output — stay untouched.
-List<ObjectKind> blockingSequenceFor(
-  Difficulty difficulty,
-  Random rng,
-  List<ObjectKind> shuffledKinds,
-) {
-  if (difficulty == Difficulty.hard) {
-    return hardBlockingSequence(rng, shuffledKinds);
-  }
-  return shuffledKinds;
-}
-
-/// Per-kind counts for a hard board's blocking furniture (issue #115):
-/// every chosen kind starts at 2 slots and the remaining 12-2k slots go
-/// one per kind in kind order (wrapped). No kind can exceed 4 by
-/// construction — the wrapped rounds add at most ceil((12-2k)/k) <= 2 per
-/// kind for k >= 3 (k=3 -> 4+4+4, k=4 -> 3+3+3+3, k=5 -> 3+3+2+2+2,
-/// k=6 -> all 2s) — so there is deliberately no separate cap branch.
-Map<ObjectKind, int> hardBlockingCounts(List<ObjectKind> chosen) {
-  final counts = {for (final kind in chosen) kind: 2};
-  for (var i = chosen.length * 2; i < 12; i++) {
-    final kind = chosen[i % chosen.length];
-    counts[kind] = counts[kind]! + 1;
-  }
-  return counts;
-}
-
-/// The hard blocking placement sequence (issue #115): draws k in 3..6
-/// from [rng], keeps the first k entries of the already-shuffled
-/// sprite-backed kind list, and expands [hardBlockingCounts] into a
-/// placement order (kind order, count per kind). Every rng draw happens
-/// ONLY here, so the easy/standard streams keep their exact shape.
-List<ObjectKind> hardBlockingSequence(
-  Random rng,
-  List<ObjectKind> shuffledKinds,
-) {
-  final kindCount = 3 + rng.nextInt(4);
-  final chosen = shuffledKinds.sublist(0, kindCount);
-  final counts = hardBlockingCounts(chosen);
   return [
-    for (final kind in chosen)
-      for (var i = 0; i < counts[kind]!; i++) kind,
+    ..._splitKinds(seatKinds, difficulty.occupiableCount, true),
+    ..._splitKinds(
+      blockingKinds.sublist(0, _blockingKindCount(difficulty, rng)),
+      difficulty.blockingCount,
+      false,
+    ),
   ];
 }
 
-/// Blocking items next: only on cells no guest occupies. [kinds] holds one
-/// kind per blocking slot in placement order — easy/standard pass the
-/// shuffled kind list itself (each kind once: easy's slot indices 5..9
-/// never wrap the modulo, standard's 5..12 wrap once onto kinds[0] but
-/// every drawn index is still distinct), hard passes
-/// [hardBlockingSequence]'s repeated-kind expansion, whose 12 entries the
-/// consecutive slot indices consume exactly once.
-void _placeBlocking(
+/// True when some item stands outside the victim's room (item cards for
+/// the victim room's kinds stay banned, issue #93, so one kind must be
+/// usable).
+bool _hasKindOutside(
   List<ObjectDef> objects,
-  List<Pos> allCells,
-  Set<Pos> used,
-  Set<Pos> occupied,
-  List<ObjectKind> kinds,
-  int count,
+  List<RoomDef> rooms,
+  Pos victimPos,
 ) {
-  for (final cell in allCells) {
-    if (objects.length >= count) break;
-    if (used.contains(cell) || occupied.contains(cell)) continue;
-    used.add(cell);
+  final victimRoom = roomOf(rooms, victimPos);
+  return objects.any((o) => roomOf(rooms, o.pos) != victimRoom);
+}
+
+/// Places all copies of one kind over 2-3 rooms (one room when a single
+/// copy), round-robin. Seats may stand under a solution guest; blocking
+/// items only on cells no guest holds. False when the chosen rooms run out
+/// of free cells.
+bool _placeKind(
+  _KindPlan plan,
+  List<RoomDef> rooms,
+  Map<String, List<Pos>> free,
+  Set<Pos> guestCells,
+  List<ObjectDef> objects,
+  Random rng,
+) {
+  final spread = min(plan.count, min(2 + rng.nextInt(2), rooms.length - 1));
+  final chosen = ([...rooms]..shuffle(rng)).take(spread).toList();
+  for (var i = 0; i < plan.count; i++) {
+    final cell = _takeCell(chosen, i, free, guestCells, plan.occupiable);
+    if (cell == null) return false;
     objects.add(
       ObjectDef(
         id: 'o${objects.length}',
-        kind: kinds[objects.length % kinds.length],
+        kind: plan.kind,
         pos: cell,
+        occupiable: plan.occupiable,
       ),
     );
   }
+  return true;
+}
+
+/// The next free cell for copy [i], starting at its round-robin room and
+/// falling through the other chosen rooms; null when none has one.
+Pos? _takeCell(
+  List<RoomDef> chosen,
+  int i,
+  Map<String, List<Pos>> free,
+  Set<Pos> guestCells,
+  bool occupiable,
+) {
+  for (var k = 0; k < chosen.length; k++) {
+    final cells = free[chosen[(i + k) % chosen.length].id]!;
+    final at = cells.indexWhere((c) => occupiable || !guestCells.contains(c));
+    if (at != -1) return cells.removeAt(at);
+  }
+  return null;
 }
 
 /// Attempts 5-6 of the original inline flow: clue pool, minimize to a
@@ -511,7 +512,10 @@ List<Clue>? _buildClueSet(
     tier,
   );
   if (picked == null) return null;
-  ensureChainSolvable(
+  // Issue 119: the deducer is not monotone on every set (a true card added
+  // by the fill or top-up can stall a chain that solved without it), so the
+  // final gate drops the attempt instead of throwing.
+  final solvable = _chainSolvable(
     g: g,
     rooms: prep.rooms,
     clues: picked,
@@ -520,7 +524,7 @@ List<Clue>? _buildClueSet(
     objects: prep.objects,
     tier: tier,
   );
-  return picked;
+  return solvable ? picked : null;
 }
 
 /// Prune, coverage, clue-window fill and the negated top-up: everything the
@@ -566,10 +570,12 @@ List<Clue>? _fittedClueSet(
   return picked;
 }
 
-/// Issue #106 hard final gate: the EXACT shipped clue set must chain-solve.
-/// Every selection stage only adds solution-true clues (monotone for the
-/// chain), so the throw cannot fire in correct code — it is the acceptance
-/// anchor: any regression that ships an unchainable set crashes loudly.
+/// Issue #106 chain assertion, TEST-ONLY since issue 119: `_buildClueSet`
+/// now drops an attempt whose final set stalls the deducer instead of
+/// throwing, because the deducer is not monotone (a solution-true card added
+/// by the fill or top-up can stall a set that solved without it; seen on
+/// standard requested seeds 7, 23 and 51). The seam stays so the throw
+/// branch and the shipped-set check remain pinned by deduction_chain_test.
 ///
 /// Public seam (plainly public, like [ensureCoverage]; no
 /// @visibleForTesting so this pure-Dart file stays flutter/meta-free): the
@@ -926,6 +932,29 @@ bool _negatedRoomForcesBeside(
         c.suspectId == candidate.suspectId &&
         _roomHoldsKind(c.roomId, kind, objects, rooms),
   );
+}
+
+/// Issue 119 / ADR 0015: the guests [clues] pin to a single room directly —
+/// a positive [InRoom], or a positive item-anchored card ([OnObject],
+/// [NearObject], [SoleNearObject], [BesideObject]) on a kind that stands in
+/// exactly one room. Deduced pins (possible-room closure) do not count.
+///
+/// Public seam (like [possibleRoomsFor]; no @visibleForTesting so this
+/// pure-Dart file stays flutter/meta-free).
+Set<String> directPinnedGuests(
+  List<Clue> clues,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) => {
+  for (final c in clues)
+    if (!c.negated && _pinsDirectly(c, objects, rooms)) c.suspectId,
+};
+
+bool _pinsDirectly(Clue c, List<ObjectDef> objects, List<RoomDef> rooms) {
+  if (c is InRoom) return true;
+  final id = _itemAnchoredId(c);
+  return id != null &&
+      _roomsWithKind(_kindOfObject(id, objects), objects, rooms).length == 1;
 }
 
 /// ADR 0013 (issue #117) — the per-guest possible-room closure: the room
@@ -1439,9 +1468,10 @@ List<Clue> _cluePool(
     'nearObject': [],
     'beside': [],
     'besideObject': [],
-    'sameRow': [],
     'sameCol': [],
     'direction': [],
+    'inLine': [],
+    'sameRoomAs': [],
   };
   _positiveCandidates(
     suspects,
@@ -1508,7 +1538,7 @@ List<Clue> _cluePool(
 /// that card names the killer; no Beside(victim) positive; and no positive
 /// object card for a kind with an instance in the victim's room (same
 /// killer-naming shape, type level per issue 113). SameCol(victim) is
-/// dropped in [_victimSame].
+/// never emitted (positive pool).
 void _positiveCandidates(
   List<Suspect> suspects,
   Map<String, Pos> solution,
@@ -1530,7 +1560,7 @@ void _positiveCandidates(
       );
     }
     _pairCandidates(ids, sp, s, solution, byType);
-    _victimSame(sp, victimPos, s, byType);
+    _lineAndRoomCandidates(ids, sp, s, victimPos, rooms, solution, byType);
     _victimDirections(sp, victimPos, s, byType);
     _objectCandidates(rooms, sp, victimRoomId, objects, s, byType);
   }
@@ -1627,6 +1657,72 @@ bool _onOrNearKind(Pos pos, List<ObjectDef> instances, List<RoomDef> rooms) =>
               roomOf(rooms, o.pos) == roomOf(rooms, pos)),
     );
 
+/// Issue 119 positive candidates for guest [s]: `InLine` for his own row
+/// and column (never the victim's row or column, which would read as the
+/// banned victim-row/column cards) and `SameRoomAs` toward every guest in
+/// his room (the victim's room holds one guest, so neither side is ever the
+/// murderer).
+void _lineAndRoomCandidates(
+  List<String> ids,
+  Pos sp,
+  String s,
+  Pos victimPos,
+  List<RoomDef> rooms,
+  Map<String, Pos> solution,
+  Map<String, List<Clue>> byType,
+) {
+  final lines = byType['inLine']!;
+  if (sp.row != victimPos.row) {
+    lines.add(
+      InLine(suspectId: s, index: sp.row, isCol: false, negated: false),
+    );
+  }
+  if (sp.col != victimPos.col) {
+    lines.add(InLine(suspectId: s, index: sp.col, isCol: true, negated: false));
+  }
+  byType['sameRoomAs']!.addAll([
+    for (final t in _guestsInRoomOf(sp, s, ids, rooms, solution, same: true))
+      SameRoomAs(suspectId: s, targetId: t, negated: false),
+  ]);
+}
+
+/// The guests other than [s] standing in (or, with [same] false, outside)
+/// the room of [sp].
+List<String> _guestsInRoomOf(
+  Pos sp,
+  String s,
+  List<String> ids,
+  List<RoomDef> rooms,
+  Map<String, Pos> solution, {
+  required bool same,
+}) {
+  final room = roomOf(rooms, sp);
+  return [
+    for (final t in ids)
+      if (t != s && (roomOf(rooms, solution[t]!) == room) == same) t,
+  ];
+}
+
+/// Issue 119 negated candidates for guest [s]: not seated (his cell holds
+/// no chair or sofa) and not in the same room as each guest elsewhere.
+void _negatedNewKinds(
+  List<String> ids,
+  String s,
+  Pos sp,
+  List<RoomDef> rooms,
+  List<ObjectDef> objects,
+  Map<String, Pos> solution,
+  List<Clue> negated,
+) {
+  if (!objects.any((o) => o.occupiable && o.pos == sp)) {
+    negated.add(Seated(suspectId: s, negated: true));
+  }
+  negated.addAll([
+    for (final t in _guestsInRoomOf(sp, s, ids, rooms, solution, same: false))
+      SameRoomAs(suspectId: s, targetId: t, negated: true),
+  ]);
+}
+
 /// Per-pair candidates: the four strict direction clues. Issue 113
 /// tautology rule: the Manhattan-1 `Beside` emit and the suspect-pair
 /// sameRow/sameCol emits are deleted — the base rules (one guest per row
@@ -1693,22 +1789,6 @@ void _pairDirections(
         direction: Direction.east,
         negated: false,
       ),
-    );
-  }
-}
-
-/// Victim same-row candidate (issue #93: the same-col victim card is one of
-/// the four excluded classes — corridor = column reads as «was with the
-/// victim» — so it is never emitted in the positive pool; SameRow stays).
-void _victimSame(
-  Pos sp,
-  Pos victimPos,
-  String s,
-  Map<String, List<Clue>> byType,
-) {
-  if (sp.row == victimPos.row) {
-    byType['sameRow']!.add(
-      SameRow(suspectId: s, targetId: victimId, negated: false),
     );
   }
 }
@@ -1855,8 +1935,9 @@ ObjectDef? _roomWitness(
 
 /// The negated candidate pool: every raw predicate below is FALSE of the
 /// solution, so its negation is true (issue #10). Per suspect: foreign
-/// rooms, then the victim row (the only survivor of the issue 113
-/// tautology removals among the target cards), then objects.
+/// rooms, then objects. Issue 119: no victim-row card of either polarity;
+/// the new negated kinds (not seated, not with a guest) join here so they
+/// count against the negated cap.
 List<Clue> _negatedCandidates(
   List<Suspect> suspects,
   Map<String, Pos> solution,
@@ -1870,7 +1951,7 @@ List<Clue> _negatedCandidates(
     final sp = solution[s]!;
     final sRoom = roomOf(rooms, sp)!;
     _negatedRooms(s, sRoom, rooms, negated);
-    _negatedVictimRow(s, sp, victimPos, negated);
+    _negatedNewKinds(ids, s, sp, rooms, objects, solution, negated);
     _negatedObjects(s, sRoom, rooms, objects, negated);
   }
   return negated;
@@ -1887,20 +1968,6 @@ void _negatedRooms(
     if (r.id != sRoom) {
       negated.add(InRoom(suspectId: s, roomId: r.id, negated: true));
     }
-  }
-}
-
-/// The negated victim-target candidates (issue 113 tautology rule): the
-/// suspect-pair negated row/col and negated beside emits are gone — the
-/// base rules already force guests into distinct rows, columns and
-/// non-adjacent cells, so those cards restated what every valid placement
-/// satisfies. Issue #93: the victim-target SameCol and Beside cards stay
-/// excluded in both polarities; negated SameRow(victim) STAYS — a guest
-/// can share the victim's row, so «not in the victim's row» is a real
-/// elimination. (Negated direction cards were removed in issue 111.)
-void _negatedVictimRow(String s, Pos sp, Pos victimPos, List<Clue> negated) {
-  if (victimPos.row != sp.row) {
-    negated.add(SameRow(suspectId: s, targetId: victimId, negated: true));
   }
 }
 

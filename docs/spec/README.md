@@ -75,5 +75,6 @@ itself.
 | 0012 | No card entailed by picked cards plus the visible map | 2026-11-29 | accepted |
 | 0013 | Possible-room closure replaces shape-chasing | 2026-11-30 | accepted |
 | 0014 | Rooms hold several guests; the victim's room keeps one | 2026-11-30 | accepted |
+| 0015 | No victim-row cards; cap direct room pins; add row, column and same-room cards | 2026-12-01 | accepted |
 
 Scope narrowed 2026-11-22: non-architecture records 0001–0003 and 0005–0007 were removed — recoverable from git history.

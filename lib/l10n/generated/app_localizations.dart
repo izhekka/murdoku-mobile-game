@@ -350,6 +350,36 @@ abstract class AppLocalizations {
   /// **'— ~not~ in the same column as {target}'**
   String clueSameColNot(String target);
 
+  /// No description provided for @clueSameRoomAs.
+  ///
+  /// In en, this message translates to:
+  /// **'— in the same room as {target}'**
+  String clueSameRoomAs(String target);
+
+  /// No description provided for @clueSameRoomAsNot.
+  ///
+  /// In en, this message translates to:
+  /// **'— ~not~ in the same room as {target}'**
+  String clueSameRoomAsNot(String target);
+
+  /// No description provided for @clueSeatedNot.
+  ///
+  /// In en, this message translates to:
+  /// **'— ~not~ sitting on a chair or sofa'**
+  String get clueSeatedNot;
+
+  /// No description provided for @clueInRow.
+  ///
+  /// In en, this message translates to:
+  /// **'— in row {number}'**
+  String clueInRow(int number);
+
+  /// No description provided for @clueInCol.
+  ///
+  /// In en, this message translates to:
+  /// **'— in column {number}'**
+  String clueInCol(int number);
+
   /// No description provided for @clueDirection.
   ///
   /// In en, this message translates to:

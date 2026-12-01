@@ -495,9 +495,38 @@ String _soleNearObjectSentence(
   );
 }
 
+/// Sentences for the issue-119 kinds ([SameRoomAs], [Seated], [InLine]);
+/// null for every other kind.
+String? _roomLineSentence(Clue clue, AppLocalizations l10n, NameForms names) {
+  if (clue is SameRoomAs) {
+    final target = _nameOf(clue.targetId, names);
+    return _either(
+      clue.negated,
+      l10n.clueSameRoomAs(target),
+      l10n.clueSameRoomAsNot(target),
+    );
+  }
+  if (clue is Seated || clue is InLine) return _seatOrLineSentence(clue, l10n);
+  return null;
+}
+
+/// [Seated] ships negated only and [InLine] positive only, so the other
+/// polarity is rejected loudly.
+String _seatOrLineSentence(Clue clue, AppLocalizations l10n) {
+  if (clue is InLine && !clue.negated) return _lineSentence(clue, l10n);
+  if (clue is Seated && clue.negated) return l10n.clueSeatedNot;
+  throw ArgumentError('this polarity never ships: $clue');
+}
+
+String _lineSentence(InLine clue, AppLocalizations l10n) => clue.isCol
+    ? l10n.clueInCol(clue.index + 1)
+    : l10n.clueInRow(clue.index + 1);
+
 /// Sentences for the four target-bearing clue kinds; same-row/col targets
 /// take the nominative form, direction/beside targets the genitive.
 String _targetClueSentence(Clue clue, AppLocalizations l10n, NameForms names) {
+  final roomLine = _roomLineSentence(clue, l10n, names);
+  if (roomLine != null) return roomLine;
   if (clue is Beside) {
     final target = _targetOf(clue.targetId, names);
     return _either(

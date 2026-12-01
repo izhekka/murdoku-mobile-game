@@ -239,6 +239,12 @@ String? _clueTargetOf(Clue clue) => switch (clue) {
   SameCol(:final targetId) => targetId,
   DirectionClue(:final targetId) => targetId,
   Beside(:final targetId) => targetId,
+  _ => _roomTargetOf(clue),
+};
+
+/// The target guest of a [SameRoomAs] card; null for every other kind.
+String? _roomTargetOf(Clue clue) => switch (clue) {
+  SameRoomAs(:final targetId) => targetId,
   _ => null,
 };
 

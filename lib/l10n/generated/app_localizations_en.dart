@@ -152,6 +152,29 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String clueSameRoomAs(String target) {
+    return '— in the same room as $target';
+  }
+
+  @override
+  String clueSameRoomAsNot(String target) {
+    return '— ~not~ in the same room as $target';
+  }
+
+  @override
+  String get clueSeatedNot => '— ~not~ sitting on a chair or sofa';
+
+  @override
+  String clueInRow(int number) {
+    return '— in row $number';
+  }
+
+  @override
+  String clueInCol(int number) {
+    return '— in column $number';
+  }
+
+  @override
   String clueDirection(String direction, String target) {
     return '— $direction of $target';
   }

@@ -151,6 +151,29 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String clueSameRoomAs(String target) {
+    return '— в той же комнате, что и $target';
+  }
+
+  @override
+  String clueSameRoomAsNot(String target) {
+    return '— ~не~ в той же комнате, что и $target';
+  }
+
+  @override
+  String get clueSeatedNot => '— ~не~ сидит на стуле или диване';
+
+  @override
+  String clueInRow(int number) {
+    return '— в строке $number';
+  }
+
+  @override
+  String clueInCol(int number) {
+    return '— в колонке $number';
+  }
+
+  @override
   String clueDirection(String direction, String target) {
     return '— $direction $target';
   }

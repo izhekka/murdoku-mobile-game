@@ -431,7 +431,7 @@ void main() {
       // [generateCaseWithRecovery] therefore resolves it in window 0, and a
       // recovered start equals bare generation byte-for-byte.
       final bare = generateCase(difficulty: Difficulty.hard, seed: 111);
-      expect(bare.seed, 1884463866);
+      expect(bare.seed, 153551689);
       expect(
         bare.clues.length,
         inInclusiveRange(Difficulty.hard.minClues, Difficulty.hard.maxClues),
@@ -448,27 +448,19 @@ void main() {
     },
   );
 
-  test(
-    'recovery: same requested seed reproduces the same recovered case (#45)',
-    () {
-      // Determinism of the recovery path (issue 45): the same requested seed
-      // restarts the same attempt-seed windows, so two recoveries agree.
-      final a = generateCaseWithRecovery(
-        difficulty: Difficulty.hard,
-        seed: 375,
-      );
-      final b = generateCaseWithRecovery(
-        difficulty: Difficulty.hard,
-        seed: 375,
-      );
-      expect(b.toJson(), equals(a.toJson()));
-      // The former multi-window corridor seed 375 (issue 45, measured
-      // 2026-11-24: exhausts windows 0+1, recovers in window 2) also
-      // generates directly (stored seed re-measured 2026-11-29 for issue
-      // #115's 12-blocking hard layout; stored seed re-measured 2026-11-30
-      // for issue #118's room capacity re-pin: 238338259) — the stride
-      // machinery stands ready but is not needed.
-      expect(a.seed, 238338259);
-    },
-  );
+  test('recovery: same requested seed reproduces the same recovered case (#45)', () {
+    // Determinism of the recovery path (issue 45): the same requested seed
+    // restarts the same attempt-seed windows, so two recoveries agree.
+    final a = generateCaseWithRecovery(difficulty: Difficulty.hard, seed: 375);
+    final b = generateCaseWithRecovery(difficulty: Difficulty.hard, seed: 375);
+    expect(b.toJson(), equals(a.toJson()));
+    // The former multi-window corridor seed 375 (issue 45, measured
+    // 2026-11-24: exhausts windows 0+1, recovers in window 2) also
+    // generates directly (stored seed re-measured 2026-11-29 for issue
+    // #115's 12-blocking hard layout; stored seed re-measured 2026-11-30
+    // for issue #118's room capacity re-pin: 238338259; re-measured 2026-12-01
+    // for issue #119: 394194587) — the stride
+    // machinery stands ready but is not needed.
+    expect(a.seed, 394194587);
+  });
 }
