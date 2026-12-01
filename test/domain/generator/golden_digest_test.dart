@@ -64,6 +64,8 @@ String digestCase(CaseData c) {
 /// regenerates, no exhausts.
 /// Re-pinned 2026-12-01 for issue #119 (ADR 0015 — generator tag 9):
 /// every digest regenerates, no exhausts.
+/// Re-pinned 2026-12-01 for issue #120 (deducer clash fix, generator tag
+/// 9 unchanged): only hard/201 moved.
 const golden = {
   'easy/1': '83a2e66338739e41',
   'easy/101': 'c2a6352fd7d5899e',
@@ -85,7 +87,7 @@ const golden = {
   'standard/20261120': '301e8811b1623f25',
   'hard/1': '6ae0c08a823f7233',
   'hard/101': '32910aef91789527',
-  'hard/201': 'a16df136232fb4c3',
+  'hard/201': 'db7b0e2d91d2a653',
   'hard/301': '10a92b0b1bef4b78',
   'hard/401': 'a984069788c61547',
   'hard/11': '1c04f14c660a1719',

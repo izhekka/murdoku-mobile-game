@@ -512,9 +512,10 @@ List<Clue>? _buildClueSet(
     tier,
   );
   if (picked == null) return null;
-  // Issue 119: the deducer is not monotone on every set (a true card added
-  // by the fill or top-up can stall a chain that solved without it), so the
-  // final gate drops the attempt instead of throwing.
+  // Issue 119/120: additions are chain-safe now that the deducer reports a
+  // probe hypothesis that seats two guests in one house as a contradiction
+  // (the old stall on standard seeds 7, 23, 51). The gate stays as a safety
+  // net and drops the attempt instead of throwing.
   final solvable = _chainSolvable(
     g: g,
     rooms: prep.rooms,
@@ -524,8 +525,20 @@ List<Clue>? _buildClueSet(
     objects: prep.objects,
     tier: tier,
   );
-  return solvable ? picked : null;
+  return _countDrop(solvable) ? picked : null;
 }
+
+/// Counts a dropped attempt in [chainGateDrops]; returns [solvable].
+bool _countDrop(bool solvable) {
+  if (!solvable) chainGateDrops++;
+  return solvable;
+}
+
+/// Attempts the final chain gate dropped since start-up (issue 120: with
+/// the deducer clash fix it stays 0). A deliberate exception to the
+/// no-mutable-globals guideline: a test-only seam, never read by the app,
+/// and the only way to observe a silent drop from outside.
+int chainGateDrops = 0;
 
 /// Prune, coverage, clue-window fill and the negated top-up: everything the
 /// minimized set needs to fit the difficulty's window. Returns null when
@@ -571,11 +584,10 @@ List<Clue>? _fittedClueSet(
 }
 
 /// Issue #106 chain assertion, TEST-ONLY since issue 119: `_buildClueSet`
-/// now drops an attempt whose final set stalls the deducer instead of
-/// throwing, because the deducer is not monotone (a solution-true card added
-/// by the fill or top-up can stall a set that solved without it; seen on
-/// standard requested seeds 7, 23 and 51). The seam stays so the throw
-/// branch and the shipped-set check remain pinned by deduction_chain_test.
+/// drops an attempt whose final set stalls the deducer instead of
+/// throwing (a safety net; since issue 120 it never fires on seeds 1..100).
+/// The seam stays so the throw branch and the shipped-set check remain
+/// pinned by deduction_chain_test.
 ///
 /// Public seam (plainly public, like [ensureCoverage]; no
 /// @visibleForTesting so this pure-Dart file stays flutter/meta-free): the
@@ -633,7 +645,8 @@ bool _chainSolvable({
 
 /// Coverage: no suspect may end up without a clue (empty cards confuse
 /// players). Every pool clue is true of the solution, so additions are
-/// chain-safe (issue #106: they never un-solve a chain-solvable set).
+/// chain-safe (issue #106; issue 120 fixed the deducer clash that once broke
+/// this on standard seeds 7, 23 and 51).
 /// Returns null when an uncovered suspect has NO pool candidate — the
 /// attempt is dropped, never filled (issue #111). The old coverage fallback
 /// emitted direction cards, which the per-case direction cap can no longer

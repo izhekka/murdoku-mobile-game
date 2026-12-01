@@ -212,7 +212,10 @@ void main() {
     // Re-measured 2026-12-01 for issue #119 (ADR 0015, generator tag 9):
     // every pin stopped shipping; the sweep re-derived standard/15, /23
     // and hard/14.
-    const pinnedExonerating = ['standard/15', 'standard/23', 'hard/14'];
+    // Re-measured 2026-12-01 for issue #120 (deducer clash fix): standard/23
+    // stopped shipping; the sweep (standard 1..200, hard 1..100) re-derived
+    // it to standard/46.
+    const pinnedExonerating = ['standard/15', 'standard/46', 'hard/14'];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');

@@ -858,8 +858,9 @@ class Deducer {
 
   // -- structural propagation ----------------------------------------
 
-  /// A placed guest's cell, row and column leave every other unplaced
-  /// guest's candidates. Rooms follow the case shape (issue #118): LEGACY
+  /// A placed guest's cell, row and column leave every other guest's
+  /// candidates (placed ones too: a clash empties the mask). Rooms follow
+  /// the case shape (issue #118): LEGACY
   /// removes the placed guest's room (one guest per room); NEW removes the
   /// whole victim's room once someone is placed in it — nobody else may
   /// share the victim's room.
@@ -876,7 +877,11 @@ class Deducer {
     var changed = false;
     final houses = _placedHouses(cell);
     for (var u = 0; u < _env.suspectCount; u++) {
-      if (s.placed[u]) continue;
+      // Placed guests are filtered too (only [p] itself is spared): two
+      // guests placed in one pass that clash on a house empty each other's
+      // single-cell mask, which [_dead] reads as a contradiction (issue
+      // 120: a probe once "solved" with two guests in the victim's room).
+      if (u == p) continue;
       for (final house in houses) {
         changed = s.cands[u].subtract(house) || changed;
       }

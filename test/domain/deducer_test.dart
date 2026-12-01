@@ -1038,4 +1038,142 @@ void main() {
       }
     });
   });
+
+  group('issue 120: a true card added to a solvable set stays solvable', () {
+    // Standard requested seed 7 (7x7, 5 rooms): the 12-clue set stalled the
+    // probe tier because a probe hypothesis placed two guests in the
+    // victim's room in one pass and nothing flagged the conflict.
+    Pos at(int col, int row) => (col: col, row: row);
+    RoomDef room(String id, List<List<int>> cells) => RoomDef(
+      id: id,
+      name: id,
+      cells: [for (final c in cells) at(c[0], c[1])],
+    );
+    final rooms7 = [
+      room('r0', [
+        [4, 6],
+        [5, 6],
+        [3, 6],
+        [2, 6],
+        [1, 6],
+        [3, 5],
+        [2, 5],
+        [1, 5],
+        [0, 5],
+        [0, 6],
+        [0, 4],
+      ]),
+      room('r1', [
+        [1, 0],
+        [0, 0],
+        [2, 0],
+        [2, 1],
+        [3, 0],
+        [3, 1],
+        [1, 1],
+        [4, 0],
+        [0, 1],
+      ]),
+      room('r2', [
+        [5, 4],
+        [4, 4],
+        [4, 5],
+        [5, 5],
+        [6, 4],
+        [6, 3],
+        [6, 5],
+        [6, 6],
+      ]),
+      room('r3', [
+        [4, 2],
+        [5, 2],
+        [4, 1],
+        [3, 2],
+        [5, 1],
+        [5, 3],
+        [6, 2],
+        [5, 0],
+        [6, 1],
+        [6, 0],
+      ]),
+      room('r4', [
+        [2, 3],
+        [1, 3],
+        [2, 2],
+        [3, 3],
+        [4, 3],
+        [1, 4],
+        [3, 4],
+        [1, 2],
+        [0, 2],
+        [2, 4],
+        [0, 3],
+      ]),
+    ];
+    final objects7 = [
+      for (final (i, o) in [
+        (ObjectKind.chair, 1, 1, true),
+        (ObjectKind.chair, 6, 0, true),
+        (ObjectKind.chair, 2, 1, true),
+        (ObjectKind.sofa, 5, 1, true),
+        (ObjectKind.sofa, 0, 0, true),
+        (ObjectKind.plant, 5, 6, false),
+        (ObjectKind.plant, 6, 5, false),
+        (ObjectKind.plant, 4, 6, false),
+        (ObjectKind.portrait, 6, 6, false),
+        (ObjectKind.portrait, 1, 4, false),
+        (ObjectKind.portrait, 0, 1, false),
+        (ObjectKind.clock, 3, 6, false),
+        (ObjectKind.clock, 3, 4, false),
+      ].indexed)
+        ObjectDef(id: 'o$i', kind: o.$1, pos: at(o.$2, o.$3), occupiable: o.$4),
+    ];
+    final base = <Clue>[
+      InLine(suspectId: 's4', index: 4, isCol: false, negated: false),
+      InLine(suspectId: 's6', index: 6, isCol: false, negated: false),
+      InLine(suspectId: 's5', index: 5, isCol: false, negated: false),
+      InLine(suspectId: 's0', index: 5, isCol: true, negated: false),
+      InLine(suspectId: 's2', index: 4, isCol: true, negated: false),
+      InLine(suspectId: 's1', index: 2, isCol: true, negated: false),
+      InLine(suspectId: 's0', index: 0, isCol: false, negated: false),
+      InLine(suspectId: 's3', index: 0, isCol: true, negated: false),
+      InRoom(suspectId: 's6', roomId: 'r0', negated: false),
+      SameRoomAs(suspectId: 's4', targetId: 's0', negated: true),
+      InRoom(suspectId: 's1', roomId: 'r0', negated: true),
+    ];
+    final topped = BesideObject(
+      suspectId: 's2',
+      objectId: 'o11',
+      negated: true,
+    );
+
+    Map<String, Pos>? solve(List<Clue> clues) {
+      final trace = Deducer(
+        gridSize: 7,
+        rooms: rooms7,
+        clues: clues,
+        suspectIds: [for (var i = 0; i < 7; i++) 's$i'],
+        victimPos: at(1, 2),
+        objects: objects7,
+        tier: DeduceTier.probes,
+      ).solve();
+      return trace == null
+          ? null
+          : {for (final step in trace) step.guestId: step.cell};
+    }
+
+    test('solves with and without the topped-up negated besideObject', () {
+      final expected = {
+        's0': at(5, 0),
+        's1': at(2, 1),
+        's2': at(4, 2),
+        's3': at(0, 3),
+        's4': at(6, 4),
+        's5': at(3, 5),
+        's6': at(1, 6),
+      };
+      expect(solve(base), expected);
+      expect(solve([...base, topped]), expected);
+    });
+  });
 }

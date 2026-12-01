@@ -88,6 +88,30 @@ void main() {
     }
   });
 
+  test('the final chain gate drops no attempt (seeds 1..100, issue #120)', () {
+    for (final difficulty in Difficulty.values) {
+      final before = chainGateDrops;
+      for (var seed = 1; seed <= 100; seed++) {
+        generateCase(difficulty: difficulty, seed: seed);
+      }
+      expect(chainGateDrops, before, reason: '$difficulty dropped attempts');
+    }
+  });
+
+  test('generateCaseWithRecovery reproduces the same case per seed (#120)', () {
+    for (final difficulty in Difficulty.values) {
+      for (final seed in [7, 23, 51]) {
+        final a = generateCaseWithRecovery(difficulty: difficulty, seed: seed);
+        final b = generateCaseWithRecovery(difficulty: difficulty, seed: seed);
+        expect(a.seed, b.seed);
+        expect(
+          [for (final c in a.clues) c.toJson()],
+          [for (final c in b.clues) c.toJson()],
+        );
+      }
+    }
+  });
+
   test('ensureChainSolvable: passes a shipped set, throws on a dead set', () {
     final c = generateCase(difficulty: Difficulty.easy, seed: 1);
     final ids = c.suspects.map((s) => s.id).toList();
