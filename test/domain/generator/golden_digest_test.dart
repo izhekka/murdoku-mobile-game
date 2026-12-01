@@ -66,6 +66,9 @@ String digestCase(CaseData c) {
 /// every digest regenerates, no exhausts.
 /// Re-pinned 2026-12-01 for issue #120 (deducer clash fix, generator tag
 /// 9 unchanged): only hard/201 moved.
+/// Re-pinned 2026-12-02 for issue #121 (ADR 0016 murderer-ambiguity gate —
+/// generator tag 10): easy unchanged; standard and hard digests regenerate
+/// except standard/201, /301 and hard/201, no exhausts.
 const golden = {
   'easy/1': '83a2e66338739e41',
   'easy/101': 'c2a6352fd7d5899e',
@@ -75,24 +78,24 @@ const golden = {
   'easy/17': 'f2abb79447a0fe14',
   'easy/23': 'dfe9eb96ee2abd5f',
   'easy/29': '5d7f154263e8fb02',
-  'standard/1': 'a52d2f9c5439609f',
-  'standard/101': 'f06efebf42c98486',
+  'standard/1': '4978136158ab4a4d',
+  'standard/101': 'cde0e8d4b20073f0',
   'standard/201': '9793c26be3ae6d55',
   'standard/301': '10d66476879c33b0',
-  'standard/11': '5fa068cb162247a4',
-  'standard/211': 'a917bf243189f1fe',
-  'standard/123': '976b6dfd83d1c803',
-  'standard/129': 'a14b144e8d0348a4',
-  'standard/20261119': '098f300cd417a679',
-  'standard/20261120': '301e8811b1623f25',
-  'hard/1': '6ae0c08a823f7233',
-  'hard/101': '32910aef91789527',
+  'standard/11': '86be17cc7327c53c',
+  'standard/211': '2d5a34c76e5e122a',
+  'standard/123': '27d71db9b577a533',
+  'standard/129': '2bfae544fb7b25ab',
+  'standard/20261119': 'a8615ce2355402f7',
+  'standard/20261120': 'febbedf58892a1e6',
+  'hard/1': '7b07f4f461c188e7',
+  'hard/101': '15fcb7aea314dc6b',
   'hard/201': 'db7b0e2d91d2a653',
-  'hard/301': '10a92b0b1bef4b78',
-  'hard/401': 'a984069788c61547',
-  'hard/11': '1c04f14c660a1719',
-  'hard/112': '79b753e7197e4292',
-  'hard/211': '5542635de45634b0',
+  'hard/301': '226bc279aff99f16',
+  'hard/401': 'e379214cda1ce595',
+  'hard/11': '0191613c84d60d67',
+  'hard/112': '56a5df9be6e8e523',
+  'hard/211': 'cdf243dac4bd7984',
 };
 
 void main() {

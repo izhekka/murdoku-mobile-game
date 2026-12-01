@@ -409,6 +409,29 @@ class Deducer {
     };
   }
 
+  /// The tier-1 fixpoint only (clue filters, structural propagation, naked
+  /// and hidden singles) — no probes, whatever [tier] says. Returns the
+  /// surviving candidate cells per guest and the ids of guests the pass
+  /// placed, or null on a contradiction. The observability seam of the
+  /// murderer-ambiguity gate (issue 121, ADR 0016).
+  ({Map<String, Set<Pos>> candidates, Set<String> placed})? singlesPass() {
+    final s = _State(_env);
+    if (!_propagate(s)) return null;
+    return (candidates: _candidateCells(s), placed: _placedIds(s));
+  }
+
+  Map<String, Set<Pos>> _candidateCells(_State s) => {
+    for (var i = 0; i < _env.suspectCount; i++)
+      _env.suspectIds[i]: {
+        for (final cell in s.cands[i].cells(_env.n)) _env.posOf(cell),
+      },
+  };
+
+  Set<String> _placedIds(_State s) => {
+    for (var i = 0; i < _env.suspectCount; i++)
+      if (s.placed[i]) _env.suspectIds[i],
+  };
+
   /// Solves the case by a chain of deductions under [tier]. Returns the
   /// ordered placement trace — one [DeduceStep] per guest, in placement
   /// order — or null when propagation stalls (or contradicts) before every

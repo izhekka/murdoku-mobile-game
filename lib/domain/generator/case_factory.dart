@@ -46,6 +46,14 @@ const _roomNames = [
 /// Budget of derived attempts per widening window in [generateCase].
 const _retryBudget = 40;
 
+/// Issue 121 / ADR 0016: the murderer gate rejects ~90% of standard and hard
+/// attempts, so those difficulties draw more attempts per window. Easy keeps
+/// [_retryBudget] (its output must not change).
+const _gatedRetryBudget = 200;
+
+int _budgetFor(Difficulty difficulty) =>
+    difficulty == Difficulty.easy ? _retryBudget : _gatedRetryBudget;
+
 /// Tag of the generator pipeline whose output lives in persisted pools
 /// (issue 108). The case-pool envelope stores it alongside the cases; on
 /// load a mismatching tag degrades the whole pool to empty, so a changed
@@ -80,7 +88,10 @@ const _retryBudget = 40;
 /// direct-pin cap of 2, the SameRoomAs/Seated/InLine kinds and a few-kinds
 /// spread board): the +1-from-main rule puts the tag 8 -> 9; stored pools
 /// regenerate on next load.
-const casePoolGeneratorTag = 9;
+/// Re-pinned 2026-12-02 for issue #121 (ADR 0016: the murderer-ambiguity
+/// gate on standard and hard, 200 attempts per window there): the tag 9 ->
+/// 10; stored pools regenerate on next load.
+const casePoolGeneratorTag = 10;
 
 /// Issue 119 / ADR 0015: most guests a shipped set may pin to one room
 /// DIRECTLY (a positive room card or a positive item card on a kind that
@@ -142,7 +153,7 @@ const roomNamePool = _roomNames;
 /// golden_digest_test.dart.
 CaseData generateCase({required Difficulty difficulty, required int seed}) {
   for (var widen = 0; widen <= 3; widen++) {
-    for (var i = 0; i < _retryBudget; i++) {
+    for (var i = 0; i < _budgetFor(difficulty); i++) {
       final attempt = _attempt(difficulty, _derivedSeed(seed, i), widen);
       if (attempt != null) return attempt;
     }
@@ -219,6 +230,19 @@ CaseData? _attempt(Difficulty difficulty, int seed, int widen) {
   // name the accused by elimination; the retry/widen loop continues.
   if (directPinnedGuests(clues, prep.objects, prep.rooms).length >
       _maxDirectPins) {
+    return null;
+  }
+  // Issue 121 / ADR 0016: the murderer must need real deduction.
+  if (!murdererAmbiguityOk(
+    difficulty: difficulty,
+    gridSize: difficulty.gridSize,
+    rooms: prep.rooms,
+    clues: clues,
+    suspectIds: suspectIds(prep.suspects),
+    victimPos: prep.victimPos,
+    objects: prep.objects,
+    murdererId: prep.murdererId,
+  )) {
     return null;
   }
 
@@ -945,6 +969,42 @@ bool _negatedRoomForcesBeside(
         c.suspectId == candidate.suspectId &&
         _roomHoldsKind(c.roomId, kind, objects, rooms),
   );
+}
+
+/// Issue 121 / ADR 0016: the murderer-ambiguity gate. After the singles-only
+/// pass (no probes) standard needs at least 2 guests with a candidate cell in
+/// the victim's room; hard needs the same and the murderer still unplaced, so
+/// naming him takes a probe. Easy is never gated. A contradiction in the
+/// singles pass (cannot happen on a solvable set) rejects.
+///
+/// Public seam (no @visibleForTesting, like [directPinnedGuests]).
+bool murdererAmbiguityOk({
+  required Difficulty difficulty,
+  required int gridSize,
+  required List<RoomDef> rooms,
+  required List<Clue> clues,
+  required List<String> suspectIds,
+  required Pos victimPos,
+  required List<ObjectDef> objects,
+  required String murdererId,
+}) {
+  if (difficulty == Difficulty.easy) return true;
+  final pass = Deducer(
+    gridSize: gridSize,
+    rooms: rooms,
+    clues: clues,
+    suspectIds: suspectIds,
+    victimPos: victimPos,
+    objects: objects,
+    tier: DeduceTier.singles,
+  ).singlesPass();
+  if (pass == null) return false;
+  final victimRoom = rooms.firstWhere((r) => r.cells.contains(victimPos));
+  final reach = pass.candidates.values
+      .where((cells) => cells.any(victimRoom.cells.contains))
+      .length;
+  if (reach < 2) return false;
+  return difficulty != Difficulty.hard || !pass.placed.contains(murdererId);
 }
 
 /// Issue 119 / ADR 0015: the guests [clues] pin to a single room directly —

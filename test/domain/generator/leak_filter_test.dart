@@ -215,7 +215,9 @@ void main() {
     // Re-measured 2026-12-01 for issue #120 (deducer clash fix): standard/23
     // stopped shipping; the sweep (standard 1..200, hard 1..100) re-derived
     // it to standard/46.
-    const pinnedExonerating = ['standard/15', 'standard/46', 'hard/14'];
+    // Re-measured 2026-12-02 for issue #121 (tag 10): the sweep re-derived
+    // standard/10, /15 (still ships) and hard/9.
+    const pinnedExonerating = ['standard/10', 'standard/15', 'hard/9'];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');
