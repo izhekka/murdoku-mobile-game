@@ -61,8 +61,8 @@ zcode: ## project canonical agents into .zcode/agents/
 	[ "$$found" = 1 ] || { echo "no agents found in $(AGENTS_SRC)/" >&2; exit 1; }
 	@echo "ZCode agents projected into $(ZCODE_DST)/"
 
-claude: ## project canonical agents into .claude/agents/
-	@mkdir -p $(CLAUDE_DST)
+claude: ## project canonical agents into .claude/agents/ + copy skills + create CLAUDE.md stub
+	@mkdir -p $(CLAUDE_DST) .claude/skills
 	@found=0; \
 	for f in $(AGENTS_SRC)/*.md; do \
 		[ -e "$$f" ] || continue; \
@@ -72,4 +72,16 @@ claude: ## project canonical agents into .claude/agents/
 		echo "  claude: $$n.md"; \
 	done; \
 	[ "$$found" = 1 ] || { echo "no agents found in $(AGENTS_SRC)/" >&2; exit 1; }
-	@echo "Claude Code agents projected into $(CLAUDE_DST)/"
+	@if [ -d .agents/skills ]; then \
+		for skill_dir in .agents/skills/*/; do \
+			skill_name=$$(basename "$$skill_dir"); \
+			mkdir -p ".claude/skills/$$skill_name"; \
+			cp -r "$$skill_dir"* ".claude/skills/$$skill_name/" 2>/dev/null || true; \
+			echo "  claude: skills/$$skill_name/"; \
+		done; \
+	fi
+	@if [ ! -f .claude/CLAUDE.md ]; then \
+		echo "@../AGENTS.md" > .claude/CLAUDE.md; \
+		echo "  claude: CLAUDE.md"; \
+	fi
+	@echo "Claude Code agents, skills, and CLAUDE.md projected into .claude/"
