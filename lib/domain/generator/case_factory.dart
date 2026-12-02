@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:murdoku/domain/deducer.dart';
 import 'package:murdoku/domain/generator/rooms.dart';
+import 'package:murdoku/domain/generator/victim_room_pin.dart';
 import 'package:murdoku/domain/models.dart';
 
 /// Curated name pools (content data, not UI strings).
@@ -91,7 +92,10 @@ int _budgetFor(Difficulty difficulty) =>
 /// Re-pinned 2026-12-02 for issue #121 (ADR 0016: the murderer-ambiguity
 /// gate on standard and hard, 200 attempts per window there): the tag 9 ->
 /// 10; stored pools regenerate on next load.
-const casePoolGeneratorTag = 10;
+/// Re-pinned 2026-12-02 for issue #122 (ADR 0017: the pool drops positive
+/// cards that confine their guest to the victim's room): the tag 10 -> 11;
+/// stored pools regenerate on next load.
+const casePoolGeneratorTag = 11;
 
 /// Issue 119 / ADR 0015: most guests a shipped set may pin to one room
 /// DIRECTLY (a positive room card or a positive item card on a kind that
@@ -1555,6 +1559,14 @@ List<Clue> _cluePool(
     objects,
     byType,
   );
+  // Issue 122 / ADR 0017: drop positive cards that confine their guest to
+  // the victim's room (no rng call).
+  final gridSize = suspects.length;
+  for (final list in byType.values) {
+    list.removeWhere(
+      (c) => pinsToVictimRoom(c, rooms, victimPos, objects, gridSize),
+    );
+  }
 
   // Cap each type deterministically (shuffle, then take). Issue #93: the
   // take() is dropped rather than enlarged — a shuffle-then-take cap is

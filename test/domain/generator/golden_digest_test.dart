@@ -69,6 +69,9 @@ String digestCase(CaseData c) {
 /// Re-pinned 2026-12-02 for issue #121 (ADR 0016 murderer-ambiguity gate —
 /// generator tag 10): easy unchanged; standard and hard digests regenerate
 /// except standard/201, /301 and hard/201, no exhausts.
+/// Re-pinned 2026-12-02 for issue #122 (ADR 0017 victim-room pin filter —
+/// generator tag 11): standard/11, hard/101 and hard/112 regenerate, no
+/// exhausts.
 const golden = {
   'easy/1': '83a2e66338739e41',
   'easy/101': 'c2a6352fd7d5899e',
@@ -82,19 +85,19 @@ const golden = {
   'standard/101': 'cde0e8d4b20073f0',
   'standard/201': '9793c26be3ae6d55',
   'standard/301': '10d66476879c33b0',
-  'standard/11': '86be17cc7327c53c',
+  'standard/11': '63fae0e6f588dd81',
   'standard/211': '2d5a34c76e5e122a',
   'standard/123': '27d71db9b577a533',
   'standard/129': '2bfae544fb7b25ab',
   'standard/20261119': 'a8615ce2355402f7',
   'standard/20261120': 'febbedf58892a1e6',
   'hard/1': '7b07f4f461c188e7',
-  'hard/101': '15fcb7aea314dc6b',
+  'hard/101': '3a328aa89d653e4c',
   'hard/201': 'db7b0e2d91d2a653',
   'hard/301': '226bc279aff99f16',
   'hard/401': 'e379214cda1ce595',
   'hard/11': '0191613c84d60d67',
-  'hard/112': '56a5df9be6e8e523',
+  'hard/112': '8d5bacc13ae81ff8',
   'hard/211': 'cdf243dac4bd7984',
 };
 

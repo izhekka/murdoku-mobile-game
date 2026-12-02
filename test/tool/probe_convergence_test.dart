@@ -201,7 +201,7 @@ void main() {
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.hard, seed: 112)),
-        '56a5df9be6e8e523',
+        '8d5bacc13ae81ff8',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.standard, seed: 20261119)),
