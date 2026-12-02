@@ -124,6 +124,35 @@ String _hexOf(Color color) {
 void main() {
   final skins = [candyTokens, stickerTokens, comicTokens];
 
+  test('a blocked cell reads at least 1.5:1 against the unblocked cell of '
+      'its room, every skin, light and dark (issue 123)', () {
+    for (final t in skins) {
+      for (final tint in t.roomTints) {
+        final blocked = Color.alphaBlend(cartoonBlockedOverlay, tint);
+        expect(
+          _contrastRatio(blocked, tint),
+          greaterThanOrEqualTo(1.5),
+          reason: '${t.skin} tint ${_hexOf(tint)}',
+        );
+      }
+    }
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      final scheme = theme.colorScheme;
+      for (final tint in classicRoomTints) {
+        final cell = Color.alphaBlend(
+          tint.withValues(alpha: 0.55),
+          scheme.surface,
+        );
+        final blocked = Color.alphaBlend(classicBlockedOverlay(scheme), cell);
+        expect(
+          _contrastRatio(blocked, cell),
+          greaterThanOrEqualTo(1.5),
+          reason: 'classic ${theme.brightness} tint ${_hexOf(tint)}',
+        );
+      }
+    }
+  });
+
   test(
     'toolbar pill/glyph pairs meet WCAG AA on every cartoon skin (issue 87)',
     () {
@@ -392,7 +421,7 @@ void main() {
         // with it measured 2.85:1 on classic dark and was removed with the
         // recolor. The overlay pair is the weakest surface a sprite sits
         // on.
-        final overlay = Color.alphaBlend(t.ink.withValues(alpha: 0.10), tint);
+        final overlay = Color.alphaBlend(cartoonBlockedOverlay, tint);
         final combined = _contrastRatio(t.spriteInk, overlay);
         expect(
           combined,
@@ -423,10 +452,7 @@ void main() {
               'classic ${theme.brightness}: sprite ink on tints[$i] blend '
               '${_hexOf(cellBg)} must reach 3:1, measured $ratio',
         );
-        final overlay = Color.alphaBlend(
-          scheme.onSurface.withValues(alpha: 0.10),
-          cellBg,
-        );
+        final overlay = Color.alphaBlend(classicBlockedOverlay(scheme), cellBg);
         final combined = _contrastRatio(scheme.onSurface, overlay);
         expect(
           combined,

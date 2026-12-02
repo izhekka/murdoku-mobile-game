@@ -95,7 +95,10 @@ int _budgetFor(Difficulty difficulty) =>
 /// Re-pinned 2026-12-02 for issue #122 (ADR 0017: the pool drops positive
 /// cards that confine their guest to the victim's room): the tag 10 -> 11;
 /// stored pools regenerate on next load.
-const casePoolGeneratorTag = 11;
+/// Re-pinned 2026-12-02 for issue #123 (ADR 0018: compact rooms from
+/// rectangle splitting): the tag 11 -> 12; stored pools regenerate on next
+/// load.
+const casePoolGeneratorTag = 12;
 
 /// Issue 119 / ADR 0015: most guests a shipped set may pin to one room
 /// DIRECTLY (a positive room card or a positive item card on a kind that

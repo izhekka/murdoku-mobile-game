@@ -431,7 +431,7 @@ void main() {
       // [generateCaseWithRecovery] therefore resolves it in window 0, and a
       // recovered start equals bare generation byte-for-byte.
       final bare = generateCase(difficulty: Difficulty.hard, seed: 111);
-      expect(bare.seed, 2080714915);
+      expect(bare.seed, 952565697); // re-measured for issue #123 (tag 12)
       expect(
         bare.clues.length,
         inInclusiveRange(Difficulty.hard.minClues, Difficulty.hard.maxClues),
@@ -462,6 +462,7 @@ void main() {
     // for issue #119: 394194587) — the stride
     // machinery stands ready but is not needed.
     // Re-measured 2026-12-02 for issue #121 (tag 10): 1525886245.
-    expect(a.seed, 1525886245);
+    // Re-measured 2026-12-02 for issue #123 (tag 12): 185461634.
+    expect(a.seed, 185461634);
   });
 }

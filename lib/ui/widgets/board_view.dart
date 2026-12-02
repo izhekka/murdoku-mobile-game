@@ -393,7 +393,7 @@ class _Cell extends StatelessWidget {
     bool colBlocked,
   ) {
     if (isVictim) return null;
-    if (rowBlocked || colBlocked) return tokens.ink.withValues(alpha: 0.10);
+    if (rowBlocked || colBlocked) return cartoonBlockedOverlay;
     return null;
   }
 
@@ -419,7 +419,7 @@ class _Cell extends StatelessWidget {
           : scheme.error;
     }
     if (rowBlocked || colBlocked) {
-      fill = Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.10), fill);
+      fill = Color.alphaBlend(classicBlockedOverlay(scheme), fill);
     }
     return fill;
   }

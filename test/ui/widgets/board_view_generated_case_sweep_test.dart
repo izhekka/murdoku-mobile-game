@@ -50,6 +50,8 @@ import 'package:murdoku/ui/widgets/board_view.dart';
 /// the old vertex arrangement disappeared; the probes and the scan pin the
 /// wedge's absence on every generated case. Re-pinned 2026-12-01 for issue
 /// #119 (generator tag 9): hard seed 1 now wraps the vertex (1, 3).
+/// Re-pinned 2026-12-02 for issue #123 (compact rooms, tag 12): hard seed 10
+/// wraps the vertex (1, 2).
 ///
 /// Seed determinism: the pinned fixture and the sweep's room arrangements
 /// are a PRNG snapshot of the current Dart SDK's `Random` stream — re-pin
@@ -65,8 +67,8 @@ final List<SkinTokens> _skins = [stickerTokens, comicTokens, candyTokens];
 
 /// The pinned stage-1 fixture's arrangement.
 const Difficulty _fixtureDifficulty = Difficulty.hard;
-const int _fixtureSeed = 1;
-const Pos _fixtureVertex = (row: 1, col: 3);
+const int _fixtureSeed = 10;
+const Pos _fixtureVertex = (row: 1, col: 2);
 
 /// PRNG snapshot of the current Dart SDK's stream; re-pin after Dart
 /// upgrades (see the file doc).

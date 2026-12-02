@@ -364,7 +364,7 @@ const candyTokens = SkinTokens(
   appBackground: Color(0xFF6FCBFF),
   ink: Color(0xFF35406E),
   inkSoft: Color(0xFF505D9A),
-  spriteInk: Color(0xFF1F2440), // Deepened ink: dimmed-vs-lavender 2.63:1 and core-vs-red 2.59:1 with plain ink both miss the 3:1 bar (issue 100).
+  spriteInk: Color(0xFF000000), // Deepened ink (issue 123: the blocked overlay needs it): dimmed-vs-lavender 2.63:1 and core-vs-red 2.59:1 with plain ink both miss the 3:1 bar (issue 100).
   card: SkinCard(
     background: Color(0xFFFFFFFF),
     borderColor: Color(0xFFFFFFFF),
@@ -407,7 +407,9 @@ const stickerTokens = SkinTokens(
   appBackground: Color(0xFFFFF8EF),
   ink: Color(0xFF1D3557),
   inkSoft: Color(0xFF457B9D),
-  spriteInk: Color(0xFF1D3557),
+  spriteInk: Color(
+    0xFF0B1626,
+  ), // issue 123: the blocked overlay needs it deeper
   card: SkinCard(
     background: Color(0xFFFFFFFF),
     borderColor: Color(0xFF1D3557),
@@ -456,7 +458,9 @@ const comicTokens = SkinTokens(
   appBackground: Color(0xFFFFFFFF),
   ink: Color(0xFF111111),
   inkSoft: Color(0xFF444444),
-  spriteInk: Color(0xFF111111),
+  spriteInk: Color(
+    0xFF000000,
+  ), // issue 123: the blocked overlay needs it deeper
   card: SkinCard(
     background: Color(0xFFFFFFFF),
     borderColor: Color(0xFF111111),
@@ -491,6 +495,22 @@ const comicTokens = SkinTokens(
   panelHeaderUppercase: true,
   chip: _cartoonChip,
 );
+
+/// Alpha of the overlay on cells blocked by a placed guest's row or column
+/// (issue #123), light classic. Cartoon skins use black at 0.28 instead
+/// ([cartoonBlockedOverlay]) so the deep sprite ink keeps 3:1 on it.
+const blockedOverlayAlpha = 0.30;
+
+/// The cartoon-skin blocked overlay: black at 0.28 (issue #123).
+const cartoonBlockedOverlay = Color(0x47000000);
+
+/// The classic blocked overlay (issue #123): onSurface in light; in dark a
+/// light onSurface overlay brightens the cell toward its light sprite ink
+/// (2.5:1), so dark darkens with black instead.
+Color classicBlockedOverlay(ColorScheme scheme) =>
+    scheme.brightness == Brightness.dark
+    ? const Color(0xFF000000).withValues(alpha: 0.45)
+    : scheme.onSurface.withValues(alpha: blockedOverlayAlpha);
 
 /// The issue-102 classic victim fill: light retunes to the scheme error —
 /// the chalk sprite reads 5.53:1 vs it vs 1.11:1 against the old

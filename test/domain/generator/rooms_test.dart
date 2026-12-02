@@ -36,15 +36,16 @@ void main() {
   test(
     'generates G contiguous, balanced, fully covering rooms for 100 seeds',
     () {
-      for (final g in [5, 6, 7]) {
+      for (final g in [5, 7, 9]) {
+        final roomCount = capsFor(g).$1;
         for (var seed = 1; seed <= 100; seed++) {
           final rooms = generateRooms(
             gridSize: g,
-            roomCount: g,
+            roomCount: roomCount,
             rng: Random(seed),
           );
 
-          expect(rooms.length, g, reason: 'seed $seed g $g: room count');
+          expect(rooms.length, roomCount, reason: 'seed $seed g $g: count');
 
           // Full coverage, no overlap, no empty rooms.
           final ownership = <Pos, String>{};
@@ -78,18 +79,18 @@ void main() {
             );
           }
 
-          // Soft balance: max room size at most min + 3.
+          // Balance: largest room at most 2x the smallest (issue #123).
           final sizes = rooms.map((r) => r.cells.length).toList();
           expect(
-            sizes.reduce(max) - sizes.reduce(min),
-            lessThanOrEqualTo(3),
+            sizes.reduce(max),
+            lessThanOrEqualTo(2 * sizes.reduce(min)),
             reason: 'seed $seed g $g: sizes $sizes unbalanced',
           );
 
           // Unique room ids.
           expect(
             rooms.map((r) => r.id).toSet().length,
-            g,
+            roomCount,
             reason: 'seed $seed g $g: duplicate room ids',
           );
         }
@@ -137,8 +138,8 @@ void main() {
 
           final sizes = rooms.map((r) => r.cells.length).toList();
           expect(
-            sizes.reduce(max) - sizes.reduce(min),
-            lessThanOrEqualTo(3),
+            sizes.reduce(max),
+            lessThanOrEqualTo(2 * sizes.reduce(min)),
             reason: '$id: sizes $sizes unbalanced',
           );
           expect(
