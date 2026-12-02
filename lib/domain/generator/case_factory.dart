@@ -2208,6 +2208,23 @@ void _negatedObjects(
   }
 }
 
+/// The picked set after each card the greedy walk admits (issue 126), no
+/// solve between adds. Each entry is its own copy.
+List<List<Clue>> _admittedSteps(
+  List<Clue> pool,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  final picked = <Clue>[];
+  final steps = <List<Clue>>[];
+  for (final clue in pool) {
+    if (_entailedByMap(clue, picked, objects, rooms)) continue;
+    if (!addWithClosure(clue, picked, objects, rooms)) continue;
+    steps.add([...picked]);
+  }
+  return steps;
+}
+
 List<Clue>? _minimizeToChain(
   List<Clue> pool,
   int g,
@@ -2235,23 +2252,31 @@ List<Clue>? _minimizeToChain(
   // replaces the room-level cards it forces before the solvability check
   // runs on the displaced set (count shifts flow into the window checks
   // below exactly as before).
-  var picked = <Clue>[];
-  for (final clue in pool) {
-    if (_entailedByMap(clue, picked, objects, rooms)) continue;
-    if (!addWithClosure(clue, picked, objects, rooms)) continue;
-    if (_chainSolvable(
-      g: g,
-      rooms: rooms,
-      clues: picked,
-      ids: ids,
-      victimPos: victimPos,
-      objects: objects,
-      tier: tier,
-    )) {
-      return picked;
+  // Issue 126: the walk's admitted sets never need a solve per add. Record
+  // the set after each admitted card, solve the fullest one (doomed
+  // attempts end there), then binary-search the first solvable prefix.
+  final steps = _admittedSteps(pool, objects, rooms);
+  bool solvable(int at) => _chainSolvable(
+    g: g,
+    rooms: rooms,
+    clues: steps[at],
+    ids: ids,
+    victimPos: victimPos,
+    objects: objects,
+    tier: tier,
+  );
+  if (steps.isEmpty || !solvable(steps.length - 1)) return null;
+  var lo = 0;
+  var hi = steps.length - 1;
+  while (lo < hi) {
+    final mid = (lo + hi) ~/ 2;
+    if (solvable(mid)) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
     }
   }
-  return null; // pool exhausted without reaching a solvable chain
+  return steps[lo];
 }
 
 /// One pruning pass: dropping a clue that keeps the set chain-solvable

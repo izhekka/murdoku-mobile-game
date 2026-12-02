@@ -13,7 +13,7 @@ import 'package:murdoku/domain/solver.dart';
 void main() {
   test('every generated case solves by a full deduction chain (100 seeds per difficulty, issue #106)', () {
     for (final difficulty in Difficulty.values) {
-      for (var seed = 1; seed <= 50; seed++) {
+      for (var seed = 1; seed <= 100; seed++) {
         final c = generateCase(difficulty: difficulty, seed: seed);
         final g = difficulty.gridSize;
         final ids = c.suspects.map((s) => s.id).toList();
@@ -91,7 +91,7 @@ void main() {
   test('the final chain gate drops no attempt (seeds 1..100, issue #120)', () {
     for (final difficulty in Difficulty.values) {
       final before = chainGateDrops;
-      for (var seed = 1; seed <= 50; seed++) {
+      for (var seed = 1; seed <= 100; seed++) {
         generateCase(difficulty: difficulty, seed: seed);
       }
       expect(chainGateDrops, before, reason: '$difficulty dropped attempts');

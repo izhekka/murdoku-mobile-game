@@ -21,7 +21,7 @@ import 'package:murdoku/domain/models.dart';
 void main() {
   test('no shipped card names the killer or targets the victim (100 seeds per difficulty, issue #93)', () {
     for (final difficulty in Difficulty.values) {
-      for (var seed = 1; seed <= 50; seed++) {
+      for (var seed = 1; seed <= 100; seed++) {
         final c = generateCase(difficulty: difficulty, seed: seed);
         final victimRoom = roomOf(c.rooms, c.victimPos)!;
         final victimRoomObjectIds = {
@@ -79,7 +79,7 @@ void main() {
     // cluePoolFor's doc); the negated side is a capped shuffle-take from
     // the already-filtered negated list.
     for (final difficulty in Difficulty.values) {
-      for (var seed = 1; seed <= 50; seed++) {
+      for (var seed = 1; seed <= 100; seed++) {
         final c = generateCase(difficulty: difficulty, seed: seed);
         final victimRoom = roomOf(c.rooms, c.victimPos)!;
         final victimRoomObjectIds = {
