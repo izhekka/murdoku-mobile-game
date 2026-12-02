@@ -109,6 +109,8 @@ class _BoardViewState extends State<BoardView> {
                           onCellTap: widget.onCellTap,
                         ),
                       ),
+                  // Joining lines of grouped furniture (issue 125).
+                  _groupLayer(tokens, scheme, side, cell),
                   // The wall pass strokes over the cell content (issue 82).
                   ?_wallLayer(tokens: tokens, g: g, side: side, cell: cell),
                   // The room number badges top the stack (issue 90): moving
@@ -140,6 +142,32 @@ class _BoardViewState extends State<BoardView> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// Joining lines of grouped furniture (issue 125): cartoon skins use their
+  /// ink token (the pastel tints do not follow dark mode), classic uses the
+  /// scheme; segments skip cells holding a placed guest.
+  Widget _groupLayer(
+    SkinTokens? tokens,
+    ColorScheme scheme,
+    double side,
+    double cell,
+  ) {
+    final ink = tokens != null && tokens.solidRooms
+        ? tokens.ink
+        : scheme.onSurface;
+    return IgnorePointer(
+      child: CustomPaint(
+        size: Size(side, side),
+        painter: ItemGroupPainter(
+          objects: widget.caseData.objects,
+          cellSize: cell,
+          color: ink.withValues(alpha: 0.6),
+          lineWidth: math.max(2, cell * 0.06),
+          skip: widget.placed.values.toSet(),
+        ),
       ),
     );
   }

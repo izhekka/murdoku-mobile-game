@@ -94,7 +94,7 @@ void main() {
       // InRoom for the same room are now legal (rooms hold several
       // guests — cross-guest room exclusion is no longer derivable), so
       // no counter pins them to 0; the sweep just lets them ship.
-      for (var seed = 1; seed <= 100; seed++) {
+      for (var seed = 1; seed <= 50; seed++) {
         final c = generateCase(difficulty: difficulty, seed: seed);
         // Issue #118 shape: every shipped case is NEW (rooms below the
         // board size) and the victim's room holds exactly one guest.

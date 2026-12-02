@@ -50,7 +50,7 @@ const _retryBudget = 40;
 /// Issue 121 / ADR 0016: the murderer gate rejects ~90% of standard and hard
 /// attempts, so those difficulties draw more attempts per window. Easy keeps
 /// [_retryBudget] (its output must not change).
-const _gatedRetryBudget = 200;
+const _gatedRetryBudget = 600;
 
 int _budgetFor(Difficulty difficulty) =>
     difficulty == Difficulty.easy ? _retryBudget : _gatedRetryBudget;
@@ -97,8 +97,9 @@ int _budgetFor(Difficulty difficulty) =>
 /// stored pools regenerate on next load.
 /// Re-pinned 2026-12-02 for issue #123 (ADR 0018: compact rooms from
 /// rectangle splitting): the tag 11 -> 12; stored pools regenerate on next
-/// load.
-const casePoolGeneratorTag = 12;
+/// load. Again for issue #125 (item budget, grouped furniture, pin-pair
+/// clue filter): 12 -> 13.
+const casePoolGeneratorTag = 13;
 
 /// Issue 119 / ADR 0015: most guests a shipped set may pin to one room
 /// DIRECTLY (a positive room card or a positive item card on a kind that
@@ -205,6 +206,49 @@ CaseData generateCaseWithRecovery({
   throw exhausted!; // window 0 always ran, so a failure was captured
 }
 
+/// Issue 125: the add sites never complete a pinning pair (final guard
+/// here); issue 119 / ADR 0015: too many directly pinned guests.
+bool _overPinned(List<Clue> clues, _Prepared prep) =>
+    hasPinningPair(clues) ||
+    directPinnedGuests(clues, prep.objects, prep.rooms).length > _maxDirectPins;
+
+/// Issue 125: the cards of [clues] that form a pinning pair — one guest's
+/// positive `InLine` row plus `InLine` column, or `SameRow` plus `SameCol`
+/// to the same target. Both pairs name a cell outright. Empty when none.
+List<Clue> pinningPairCards(List<Clue> clues) {
+  final positive = clues.where((c) => !c.negated).toList();
+  return [
+    for (final a in positive)
+      for (final b in positive)
+        if (_pins(a, b)) a,
+  ];
+}
+
+bool _pins(Clue a, Clue b) => _linePin(a, b) || _targetPin(a, b);
+
+/// One guest's `InLine` row card plus an `InLine` column card.
+bool _linePin(Clue a, Clue b) =>
+    a is InLine &&
+    b is InLine &&
+    a.suspectId == b.suspectId &&
+    !a.isCol &&
+    b.isCol;
+
+/// One guest's `SameRow` plus `SameCol` toward one target (either order).
+bool _targetPin(Clue a, Clue b) =>
+    a.suspectId == b.suspectId &&
+    _target(a) != null &&
+    _target(a) == _target(b) &&
+    a.runtimeType != b.runtimeType;
+
+String? _target(Clue c) => switch (c) {
+  SameRow(:final targetId) || SameCol(:final targetId) => targetId,
+  _ => null,
+};
+
+/// True when [clues] hold a pinning pair (issue 125).
+bool hasPinningPair(List<Clue> clues) => pinningPairCards(clues).isNotEmpty;
+
 /// Everything the clue pipeline needs about one generated layout.
 class _Prepared {
   const _Prepared({
@@ -235,10 +279,7 @@ CaseData? _attempt(Difficulty difficulty, int seed, int widen) {
   if (clues == null) return null;
   // Issue 119 / ADR 0015: too many directly pinned guests lets the player
   // name the accused by elimination; the retry/widen loop continues.
-  if (directPinnedGuests(clues, prep.objects, prep.rooms).length >
-      _maxDirectPins) {
-    return null;
-  }
+  if (_overPinned(clues, prep)) return null;
   // Issue 121 / ADR 0016: the murderer must need real deduction.
   if (!murdererAmbiguityOk(
     difficulty: difficulty,
@@ -407,8 +448,9 @@ List<ObjectDef>? _buildObjects(
   free[roomOf(rooms, victimPos)]!.remove(victimPos);
   final objects = <ObjectDef>[];
   final guestCells = solution.values.toSet();
-  for (final plan in _boardPlan(difficulty, rng)) {
-    if (!_placeKind(plan, rooms, free, guestCells, objects, rng)) return null;
+  // Issue 125: groupable kinds stand together first, the rest fill after.
+  for (final plan in _groupableFirst(_boardPlan(difficulty, rng))) {
+    if (!_placePlan(plan, rooms, free, guestCells, objects, rng)) return null;
   }
   return _hasKindOutside(objects, rooms, victimPos) ? objects : null;
 }
@@ -473,6 +515,86 @@ bool _placeKind(
   }
   return true;
 }
+
+/// [plans] with the groupable kinds first (stable otherwise).
+List<_KindPlan> _groupableFirst(List<_KindPlan> plans) => [
+  ...plans.where((p) => p.kind.canGroup),
+  ...plans.where((p) => !p.kind.canGroup),
+];
+
+/// Places one plan: a groupable kind as an adjacent run when one fits,
+/// otherwise spread as usual.
+bool _placePlan(
+  _KindPlan plan,
+  List<RoomDef> rooms,
+  Map<String, List<Pos>> free,
+  Set<Pos> guestCells,
+  List<ObjectDef> objects,
+  Random rng,
+) =>
+    (plan.kind.canGroup &&
+        plan.count > 1 &&
+        _placeGroup(plan, rooms, free, guestCells, objects, rng)) ||
+    _placeKind(plan, rooms, free, guestCells, objects, rng);
+
+/// Places all copies of a groupable kind as one orthogonally connected run
+/// inside one room (issue 125). False, with nothing taken, when no room
+/// has such a run; the caller then spreads the copies as usual.
+bool _placeGroup(
+  _KindPlan plan,
+  List<RoomDef> rooms,
+  Map<String, List<Pos>> free,
+  Set<Pos> guestCells,
+  List<ObjectDef> objects,
+  Random rng,
+) {
+  for (final room in [...rooms]..shuffle(rng)) {
+    final cells = free[room.id]!;
+    final seats = plan.occupiable ? cells : _unguarded(cells, guestCells);
+    final run = _growRun(seats, plan.count, rng);
+    if (run == null) continue;
+    cells.removeWhere(run.contains);
+    for (final cell in run) {
+      objects.add(
+        ObjectDef(
+          id: 'o${objects.length}',
+          kind: plan.kind,
+          pos: cell,
+          occupiable: plan.occupiable,
+        ),
+      );
+    }
+    return true;
+  }
+  return false;
+}
+
+List<Pos> _unguarded(List<Pos> cells, Set<Pos> guestCells) =>
+    cells.where((c) => !guestCells.contains(c)).toList();
+
+/// A random orthogonally connected run of [count] cells from [usable], or
+/// null when no start grows that long.
+List<Pos>? _growRun(List<Pos> usable, int count, Random rng) {
+  for (final start in [...usable]..shuffle(rng)) {
+    final run = [start];
+    while (run.length < count && _extendRun(run, usable, rng)) {}
+    if (run.length == count) return run;
+  }
+  return null;
+}
+
+/// Adds one random free neighbour of [run] from [usable]; false when none.
+bool _extendRun(List<Pos> run, List<Pos> usable, Random rng) {
+  final next = usable
+      .where((c) => !run.contains(c) && run.any((r) => _adjacent(r, c)))
+      .toList();
+  if (next.isEmpty) return false;
+  run.add(next[rng.nextInt(next.length)]);
+  return true;
+}
+
+bool _adjacent(Pos a, Pos b) =>
+    (a.row - b.row).abs() + (a.col - b.col).abs() == 1;
 
 /// The next free cell for copy [i], starting at its round-robin room and
 /// falling through the other chosen rooms; null when none has one.
@@ -735,6 +857,7 @@ bool _coverageEligible(
   List<RoomDef> rooms,
 ) =>
     clue.suspectId == suspectId &&
+    pinningPairCards([...picked, clue]).isEmpty &&
     !_entailedByPicked(clue, picked, objects, rooms) &&
     !forcedByPossibleRooms(clue, picked, objects, rooms);
 
@@ -1254,6 +1377,8 @@ bool addWithClosure(
   List<ObjectDef> objects,
   List<RoomDef> rooms,
 ) {
+  // Issue 125: a card that completes a pinning pair never enters the set.
+  if (pinningPairCards([...picked, clue]).isNotEmpty) return false;
   final displaced = _displacementTargets(clue, picked, objects, rooms);
   if (displaced.isNotEmpty) {
     for (final card in displaced) {

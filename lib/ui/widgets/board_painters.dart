@@ -573,3 +573,87 @@ Path _roomOutlinePath(List<Pos> loop, double cellSize, double radius) {
   path.close();
   return path;
 }
+
+/// Issue 125: runs of orthogonally adjacent same-kind groupable items,
+/// derived from positions alone (no saved data). Each run holds 2+ cells in
+/// discovery order, so every cell after the first touches an earlier one;
+/// lone items form no run.
+List<List<Pos>> groupRuns(List<ObjectDef> objects) => [
+  for (final kind in ObjectKind.values.where((k) => k.canGroup))
+    ..._kindRuns({
+      for (final o in objects)
+        if (o.kind == kind) o.pos,
+    }),
+];
+
+/// The runs of 2+ connected cells among [left] (consumed).
+List<List<Pos>> _kindRuns(Set<Pos> left) {
+  final runs = <List<Pos>>[];
+  while (left.isNotEmpty) {
+    runs.add(_takeRun(left));
+  }
+  return runs.where((r) => r.length > 1).toList();
+}
+
+bool _touches(Pos a, Pos b) =>
+    (a.row - b.row).abs() + (a.col - b.col).abs() == 1;
+
+/// Removes from [left] and returns one connected run, in discovery order.
+List<Pos> _takeRun(Set<Pos> left) {
+  final run = <Pos>[left.first];
+  left.remove(run.first);
+  for (var i = 0; i < run.length; i++) {
+    final next = left.where((c) => _touches(c, run[i])).toList();
+    left.removeAll(next);
+    run.addAll(next);
+  }
+  return run;
+}
+
+/// Draws one joining line through the cell centres of every [groupRuns] run
+/// (issue 125); lone items get none.
+class ItemGroupPainter extends CustomPainter {
+  ItemGroupPainter({
+    required this.objects,
+    required this.cellSize,
+    required this.color,
+    required this.lineWidth,
+    this.skip = const {},
+  });
+
+  final List<ObjectDef> objects;
+  final double cellSize;
+  final Color color;
+  final double lineWidth;
+
+  /// Cells holding a placed guest: no segment touches them, so the line
+  /// never strikes through an avatar.
+  final Set<Pos> skip;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = lineWidth
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    Offset centre(Pos p) =>
+        Offset((p.col + 0.5) * cellSize, (p.row + 0.5) * cellSize);
+    for (final run in groupRuns(objects)) {
+      // Link each cell to its nearest earlier neighbour so an L or T shaped
+      // run draws as a connected tree.
+      for (var i = 1; i < run.length; i++) {
+        // Discovery order guarantees an earlier touching cell exists.
+        final prev = run.take(i).firstWhere((c) => _touches(c, run[i]));
+        if (skip.contains(prev) || skip.contains(run[i])) continue;
+        canvas.drawLine(centre(prev), centre(run[i]), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(ItemGroupPainter old) => _fieldsChanged(
+    [objects, cellSize, color, lineWidth, skip],
+    [old.objects, old.cellSize, old.color, old.lineWidth, old.skip],
+  );
+}

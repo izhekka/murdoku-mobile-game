@@ -30,8 +30,10 @@ extension DifficultyX on Difficulty {
     Difficulty.hard => 7,
   };
 
-  /// Total furniture items (occupiable + blocking).
-  int get objectCount => occupiableCount + blockingCount;
+  /// Total furniture items (issue 125): about a third of the map's cells
+  /// plus a small bonus for harder levels, `round(gridSize² / 3) + level²`
+  /// (level 0/1/2 = easy/standard/hard) — easy 8, standard 17, hard 20.
+  int get objectCount => (gridSize * gridSize / 3).round() + index * index;
   int get minClues => switch (this) {
     Difficulty.easy => 6,
     Difficulty.standard => 9,
@@ -58,22 +60,12 @@ extension DifficultyX on Difficulty {
     Difficulty.hard => 3,
   };
 
-  /// Furniture a guest may sit on.
-  int get occupiableCount => switch (this) {
-    Difficulty.easy => 3,
-    Difficulty.standard => 5,
-    Difficulty.hard => 5,
-  };
+  /// Furniture a guest may sit on: about a third of [objectCount].
+  int get occupiableCount => (objectCount / 3).round();
 
-  /// Furniture that blocks its cell. Hard grew 9 -> 12 for issue #115:
-  /// the extra items come from repeated kinds (3-6 distinct kinds, every
-  /// present kind 2-4 times), which weakens the type-anchored item cards'
-  /// keep-masks and makes hard genuinely harder to deduce.
-  int get blockingCount => switch (this) {
-    Difficulty.easy => 5,
-    Difficulty.standard => 8,
-    Difficulty.hard => 12,
-  };
+  /// Furniture that blocks its cell: the rest of [objectCount]. Repeated
+  /// kinds keep type-anchored item cards weak (issue #115).
+  int get blockingCount => objectCount - occupiableCount;
 
   static Difficulty fromName(String name) =>
       Difficulty.values.firstWhere((d) => d.name == name);
@@ -114,6 +106,17 @@ enum ObjectKind {
 }
 
 extension ObjectKindX on ObjectKind {
+  /// Kinds whose adjacent copies stand as one joined run (issue 125): the
+  /// generator places them side by side in one room and the board draws a
+  /// line through each run.
+  bool get canGroup => switch (this) {
+    ObjectKind.table ||
+    ObjectKind.bookshelf ||
+    ObjectKind.sofa ||
+    ObjectKind.plant => true,
+    _ => false,
+  };
+
   static ObjectKind fromName(String name) =>
       ObjectKind.values.firstWhere((k) => k.name == name);
 }

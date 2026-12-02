@@ -97,11 +97,7 @@ void main() {
     expect(Difficulty.easy.gridSize, 5);
     expect(Difficulty.standard.gridSize, 7);
     expect(Difficulty.hard.gridSize, 7);
-    // Issue #93 retuned knob table: 3+5 / 5+8 items; hard grew to 5+12
-    // for issue #115 (repeated blocking kinds, every present kind 2-4x).
-    expect(Difficulty.easy.objectCount, 8);
-    expect(Difficulty.standard.objectCount, 13);
-    expect(Difficulty.hard.objectCount, 17);
+    // Issue 125 budget: round(g*g/3) + level*level.
     expect(Difficulty.easy.minClues, 6);
     expect(Difficulty.standard.minClues, 9);
     expect(Difficulty.hard.minClues, 10);
@@ -123,17 +119,26 @@ void main() {
   });
 
   test('furniture counts per difficulty', () {
+    // Issue 125: objectCount = round(g*g/3) + level*level, seats ~1/3.
+    expect(Difficulty.easy.objectCount, 8);
+    expect(Difficulty.standard.objectCount, 17);
+    expect(Difficulty.hard.objectCount, 20);
     expect(Difficulty.easy.occupiableCount, 3);
     expect(Difficulty.easy.blockingCount, 5);
-    // Issue #93 retuned furniture: standard 5+8; hard grew to 5+12 for
-    // issue #115 (repeated blocking kinds, every present kind 2-4x).
-    expect(Difficulty.standard.occupiableCount, 5);
-    expect(Difficulty.standard.blockingCount, 8);
-    expect(Difficulty.hard.occupiableCount, 5);
-    expect(Difficulty.hard.blockingCount, 12);
-    expect(Difficulty.easy.objectCount, 8);
-    expect(Difficulty.standard.objectCount, 13);
-    expect(Difficulty.hard.objectCount, 17);
+    expect(Difficulty.standard.occupiableCount, 6);
+    expect(Difficulty.standard.blockingCount, 11);
+    expect(Difficulty.hard.occupiableCount, 7);
+    expect(Difficulty.hard.blockingCount, 13);
+  });
+
+  test('canGroup: table, bookshelf, sofa, plant only', () {
+    final grouped = ObjectKind.values.where((k) => k.canGroup).toSet();
+    expect(grouped, {
+      ObjectKind.table,
+      ObjectKind.bookshelf,
+      ObjectKind.sofa,
+      ObjectKind.plant,
+    });
   });
 
   test('legacy save shape: gridSize derives from rooms.length (issue #93)', () {

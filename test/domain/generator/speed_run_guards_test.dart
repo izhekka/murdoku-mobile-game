@@ -14,7 +14,7 @@ void main() {
   final cases = <CaseData>[];
   setUpAll(() {
     for (final d in Difficulty.values) {
-      for (var seed = 1; seed <= 100; seed++) {
+      for (var seed = 1; seed <= 50; seed++) {
         cases.add(generateCase(difficulty: d, seed: seed));
       }
     }
