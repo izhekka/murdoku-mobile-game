@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:murdoku/domain/deducer.dart';
+import 'package:murdoku/domain/generator/furniture.dart';
 import 'package:murdoku/domain/generator/rooms.dart';
 import 'package:murdoku/domain/generator/victim_room_pin.dart';
 import 'package:murdoku/domain/models.dart';
@@ -98,8 +99,9 @@ int _budgetFor(Difficulty difficulty) =>
 /// Re-pinned 2026-12-02 for issue #123 (ADR 0018: compact rooms from
 /// rectangle splitting): the tag 11 -> 12; stored pools regenerate on next
 /// load. Again for issue #125 (item budget, grouped furniture, pin-pair
-/// clue filter): 12 -> 13.
-const casePoolGeneratorTag = 13;
+/// clue filter): 12 -> 13. Again for issue #128 (ADR 0019: natural,
+/// themed furniture): 13 -> 14.
+const casePoolGeneratorTag = 14;
 
 /// Issue 119 / ADR 0015: most guests a shipped set may pin to one room
 /// DIRECTLY (a positive room card or a positive item card on a kind that
@@ -347,7 +349,7 @@ _Prepared? _prepare(Difficulty difficulty, int widen, Random rng) {
   // guests (a guest on a chair); blocking items only on empty cells — the
   // solution itself never uses one, so the chain gate is unaffected.
   // Never on the victim cell, at most one item per cell.
-  final objects = _buildObjects(difficulty, rooms, solution, victimPos, rng);
+  final objects = buildFurniture(difficulty, rooms, solution, victimPos, rng);
   if (objects == null) return null;
 
   return _Prepared(
@@ -399,218 +401,6 @@ Pos? _pickVictimPos(RoomDef victimRoom, Map<String, Pos> solution, Random rng) {
         ..shuffle(rng);
   if (empty.isEmpty) return null;
   return empty.first;
-}
-
-/// Issue 119 board shape: blocking kinds per difficulty (seats add the two
-/// occupiable kinds, so standard and hard stay at 6 kinds or fewer). Easy
-/// keeps a small pool; hard draws 3 or 4.
-int _blockingKindCount(Difficulty difficulty, Random rng) =>
-    switch (difficulty) {
-      Difficulty.easy => 3,
-      Difficulty.standard => 3 + rng.nextInt(2),
-      Difficulty.hard => 3 + rng.nextInt(2),
-    };
-
-/// One kind of the board plan: how many copies, and whether guests may sit
-/// on them.
-typedef _KindPlan = ({ObjectKind kind, int count, bool occupiable});
-
-/// Splits [total] copies over [kinds] as evenly as possible (earlier kinds
-/// take the remainder).
-List<_KindPlan> _splitKinds(
-  List<ObjectKind> kinds,
-  int total,
-  bool occupiable,
-) => [
-  for (var i = 0; i < kinds.length; i++)
-    (
-      kind: kinds[i],
-      count: total ~/ kinds.length + (i < total % kinds.length ? 1 : 0),
-      occupiable: occupiable,
-    ),
-];
-
-/// Places the difficulty's furniture (issue 119): few kinds, each kind's
-/// copies spread over 2-3 rooms (never every room), same total item count.
-/// Returns null when a room runs out of free cells or every kind stands in
-/// the victim's room (item cards for the victim room's kinds stay banned,
-/// issue #93) — the caller drops the attempt.
-List<ObjectDef>? _buildObjects(
-  Difficulty difficulty,
-  List<RoomDef> rooms,
-  Map<String, Pos> solution,
-  Pos victimPos,
-  Random rng,
-) {
-  final free = {
-    for (final room in rooms) room.id: ([...room.cells]..shuffle(rng)),
-  };
-  free[roomOf(rooms, victimPos)]!.remove(victimPos);
-  final objects = <ObjectDef>[];
-  final guestCells = solution.values.toSet();
-  // Issue 125: groupable kinds stand together first, the rest fill after.
-  for (final plan in _groupableFirst(_boardPlan(difficulty, rng))) {
-    if (!_placePlan(plan, rooms, free, guestCells, objects, rng)) return null;
-  }
-  return _hasKindOutside(objects, rooms, victimPos) ? objects : null;
-}
-
-/// The board's kind plans: seats first, then the blocking kinds.
-List<_KindPlan> _boardPlan(Difficulty difficulty, Random rng) {
-  final seatKinds = occupiableKindsList..shuffle(rng);
-  final blockingKinds =
-      ObjectKind.values
-          .where(
-            (k) => !kindOccupiable(k) && spriteBackedBlockingKinds.contains(k),
-          )
-          .toList()
-        ..shuffle(rng);
-  return [
-    ..._splitKinds(seatKinds, difficulty.occupiableCount, true),
-    ..._splitKinds(
-      blockingKinds.sublist(0, _blockingKindCount(difficulty, rng)),
-      difficulty.blockingCount,
-      false,
-    ),
-  ];
-}
-
-/// True when some item stands outside the victim's room (item cards for
-/// the victim room's kinds stay banned, issue #93, so one kind must be
-/// usable).
-bool _hasKindOutside(
-  List<ObjectDef> objects,
-  List<RoomDef> rooms,
-  Pos victimPos,
-) {
-  final victimRoom = roomOf(rooms, victimPos);
-  return objects.any((o) => roomOf(rooms, o.pos) != victimRoom);
-}
-
-/// Places all copies of one kind over 2-3 rooms (one room when a single
-/// copy), round-robin. Seats may stand under a solution guest; blocking
-/// items only on cells no guest holds. False when the chosen rooms run out
-/// of free cells.
-bool _placeKind(
-  _KindPlan plan,
-  List<RoomDef> rooms,
-  Map<String, List<Pos>> free,
-  Set<Pos> guestCells,
-  List<ObjectDef> objects,
-  Random rng,
-) {
-  final spread = min(plan.count, min(2 + rng.nextInt(2), rooms.length - 1));
-  final chosen = ([...rooms]..shuffle(rng)).take(spread).toList();
-  for (var i = 0; i < plan.count; i++) {
-    final cell = _takeCell(chosen, i, free, guestCells, plan.occupiable);
-    if (cell == null) return false;
-    objects.add(
-      ObjectDef(
-        id: 'o${objects.length}',
-        kind: plan.kind,
-        pos: cell,
-        occupiable: plan.occupiable,
-      ),
-    );
-  }
-  return true;
-}
-
-/// [plans] with the groupable kinds first (stable otherwise).
-List<_KindPlan> _groupableFirst(List<_KindPlan> plans) => [
-  ...plans.where((p) => p.kind.canGroup),
-  ...plans.where((p) => !p.kind.canGroup),
-];
-
-/// Places one plan: a groupable kind as an adjacent run when one fits,
-/// otherwise spread as usual.
-bool _placePlan(
-  _KindPlan plan,
-  List<RoomDef> rooms,
-  Map<String, List<Pos>> free,
-  Set<Pos> guestCells,
-  List<ObjectDef> objects,
-  Random rng,
-) =>
-    (plan.kind.canGroup &&
-        plan.count > 1 &&
-        _placeGroup(plan, rooms, free, guestCells, objects, rng)) ||
-    _placeKind(plan, rooms, free, guestCells, objects, rng);
-
-/// Places all copies of a groupable kind as one orthogonally connected run
-/// inside one room (issue 125). False, with nothing taken, when no room
-/// has such a run; the caller then spreads the copies as usual.
-bool _placeGroup(
-  _KindPlan plan,
-  List<RoomDef> rooms,
-  Map<String, List<Pos>> free,
-  Set<Pos> guestCells,
-  List<ObjectDef> objects,
-  Random rng,
-) {
-  for (final room in [...rooms]..shuffle(rng)) {
-    final cells = free[room.id]!;
-    final seats = plan.occupiable ? cells : _unguarded(cells, guestCells);
-    final run = _growRun(seats, plan.count, rng);
-    if (run == null) continue;
-    cells.removeWhere(run.contains);
-    for (final cell in run) {
-      objects.add(
-        ObjectDef(
-          id: 'o${objects.length}',
-          kind: plan.kind,
-          pos: cell,
-          occupiable: plan.occupiable,
-        ),
-      );
-    }
-    return true;
-  }
-  return false;
-}
-
-List<Pos> _unguarded(List<Pos> cells, Set<Pos> guestCells) =>
-    cells.where((c) => !guestCells.contains(c)).toList();
-
-/// A random orthogonally connected run of [count] cells from [usable], or
-/// null when no start grows that long.
-List<Pos>? _growRun(List<Pos> usable, int count, Random rng) {
-  for (final start in [...usable]..shuffle(rng)) {
-    final run = [start];
-    while (run.length < count && _extendRun(run, usable, rng)) {}
-    if (run.length == count) return run;
-  }
-  return null;
-}
-
-/// Adds one random free neighbour of [run] from [usable]; false when none.
-bool _extendRun(List<Pos> run, List<Pos> usable, Random rng) {
-  final next = usable
-      .where((c) => !run.contains(c) && run.any((r) => _adjacent(r, c)))
-      .toList();
-  if (next.isEmpty) return false;
-  run.add(next[rng.nextInt(next.length)]);
-  return true;
-}
-
-bool _adjacent(Pos a, Pos b) =>
-    (a.row - b.row).abs() + (a.col - b.col).abs() == 1;
-
-/// The next free cell for copy [i], starting at its round-robin room and
-/// falling through the other chosen rooms; null when none has one.
-Pos? _takeCell(
-  List<RoomDef> chosen,
-  int i,
-  Map<String, List<Pos>> free,
-  Set<Pos> guestCells,
-  bool occupiable,
-) {
-  for (var k = 0; k < chosen.length; k++) {
-    final cells = free[chosen[(i + k) % chosen.length].id]!;
-    final at = cells.indexWhere((c) => occupiable || !guestCells.contains(c));
-    if (at != -1) return cells.removeAt(at);
-  }
-  return null;
 }
 
 /// Attempts 5-6 of the original inline flow: clue pool, minimize to a

@@ -165,12 +165,12 @@ void main() {
     // (2026-11-28) to ship an InRoom(…poolIndex 1…) card, so the long ru
     // word «библиотек…» still exercises the wrap behavior. Again 2026-11-30
     // for issue #118 (room capacity, tag 7): seed 12 stopped shipping a
-    // Library clue and the pin moved to easy/18; issue #123 (tag 12) moved it to the default easy/3; issue #125 (tag 13) to easy/19.
+    // Library clue and the pin moved to easy/18; issue #123 (tag 12) moved it to the default easy/3; issue #125 (tag 13) to easy/19; issue #128 (tag 14) to easy/24.
     await pumpGame(
       tester,
       size: const Size(402, 874),
       tutorialSeen: true,
-      seed: 19,
+      seed: 24,
     );
     final paragraph = tester.renderObject<RenderParagraph>(
       find.descendant(

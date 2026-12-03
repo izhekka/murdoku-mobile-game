@@ -77,5 +77,6 @@ itself.
 | 0014 | Rooms hold several guests; the victim's room keeps one | 2026-11-30 | accepted |
 | 0015 | No victim-row cards; cap direct room pins; add row, column and same-room cards | 2026-12-01 | accepted |
 | 0016 | Murderer-ambiguity gate on standard and hard | 2026-12-02 | accepted |
+| 0019 | Natural furniture placement | 2026-12-03 | accepted |
 
 Scope narrowed 2026-11-22: non-architecture records 0001–0003 and 0005–0007 were removed — recoverable from git history.

@@ -220,7 +220,9 @@ void main() {
     // Re-measured 2026-12-02 for issue #123 (compact rooms, tag 12): the
     // sweep (standard 1..60, hard 1..60) re-derived the pins.
     // Re-measured 2026-12-02 for issue #125 (tag 13): sweep 1..40 re-derived the pins.
-    const pinnedExonerating = ['standard/36', 'standard/37', 'hard/33'];
+    // Re-measured 2026-12-03 for issue #128 (tag 14): sweep standard/hard
+    // 1..90 re-derived the pins.
+    const pinnedExonerating = ['standard/46', 'standard/55', 'hard/14'];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');
