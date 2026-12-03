@@ -79,6 +79,10 @@ CaseData fixture() {
       OnObject(suspectId: 's0', objectId: 'o0', negated: false),
       NearObject(suspectId: 's1', objectId: 'o1', negated: false),
       SoleNearObject(suspectId: 's2', objectId: 'o0', negated: false),
+      InCorner(suspectId: 's3', negated: false),
+      InCorner(suspectId: 's4', negated: true),
+      AloneInRoom(suspectId: 's0', negated: false),
+      AloneInRoom(suspectId: 's1', negated: true),
     ],
     solution: {
       's0': p(0, 0),
@@ -107,7 +111,7 @@ void main() {
     expect(Difficulty.easy.maxNegatedClues, 0);
     // Issue #118 retune pass: standard's negated cap 1 -> 3 (see models).
     expect(Difficulty.standard.maxNegatedClues, 3);
-    expect(Difficulty.hard.maxNegatedClues, 3);
+    expect(Difficulty.hard.maxNegatedClues, 5);
   });
 
   test('occupiable kinds are chairs and sofas only', () {

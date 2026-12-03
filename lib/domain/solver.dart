@@ -248,12 +248,17 @@ String? _roomTargetOf(Clue clue) => switch (clue) {
   _ => null,
 };
 
+/// True for the kinds that constrain guests they do not name.
+bool _needsFullPlacement(Clue clue) =>
+    clue is SoleNearObject || clue is AloneInRoom;
+
 /// Bitmask of suspect indices each clue needs before it can be evaluated.
 int _clueMaskFor(Clue clue, Map<String, int> indexOf) {
-  // SoleNearObject constrains the guests it does NOT name ("no other guest
-  // near the item"), so it is sound only on a complete placement — its
-  // mask must cover every suspect (issue 111).
-  if (clue is SoleNearObject) return _allSuspectsMask(indexOf);
+  // SoleNearObject and AloneInRoom constrain the guests they do NOT name
+  // ("no other guest near the item / in the room"), so they are sound only
+  // on a complete placement — their mask must cover every suspect
+  // (issues 111, 129).
+  if (_needsFullPlacement(clue)) return _allSuspectsMask(indexOf);
   var mask = 0;
   void mark(String? id) {
     if (id == null || id == victimId) return;

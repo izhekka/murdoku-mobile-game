@@ -108,6 +108,21 @@ void main() {
     );
   });
 
+  test('corner and alone cards render in en and ru (issue 129)', () {
+    const corner = InCorner(suspectId: 's0', negated: false);
+    const cornerNot = InCorner(suspectId: 's0', negated: true);
+    const alone = AloneInRoom(suspectId: 's0', negated: false);
+    const aloneNot = AloneInRoom(suspectId: 's0', negated: true);
+    expect(say(corner, 'en'), '— in a corner of the room');
+    expect(say(cornerNot, 'en'), '— not in a corner of the room');
+    expect(say(alone, 'en'), '— alone in the room');
+    expect(say(aloneNot, 'en'), '— not alone in the room');
+    expect(say(corner, 'ru'), '— в углу комнаты');
+    expect(say(cornerNot, 'ru'), '— не в углу комнаты');
+    expect(say(alone, 'ru'), '— один в комнате');
+    expect(say(aloneNot, 'ru'), '— не один в комнате');
+  });
+
   test('forms that never ship are rejected', () {
     expect(
       () => say(const Seated(suspectId: 's0', negated: false), 'en'),

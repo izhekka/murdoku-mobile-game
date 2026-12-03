@@ -362,6 +362,30 @@ abstract class AppLocalizations {
   /// **'— ~not~ in the same room as {target}'**
   String clueSameRoomAsNot(String target);
 
+  /// No description provided for @clueInCorner.
+  ///
+  /// In en, this message translates to:
+  /// **'— in a corner of the room'**
+  String get clueInCorner;
+
+  /// No description provided for @clueInCornerNot.
+  ///
+  /// In en, this message translates to:
+  /// **'— ~not~ in a corner of the room'**
+  String get clueInCornerNot;
+
+  /// No description provided for @clueAlone.
+  ///
+  /// In en, this message translates to:
+  /// **'— alone in the room'**
+  String get clueAlone;
+
+  /// No description provided for @clueAloneNot.
+  ///
+  /// In en, this message translates to:
+  /// **'— ~not~ alone in the room'**
+  String get clueAloneNot;
+
   /// No description provided for @clueSeatedNot.
   ///
   /// In en, this message translates to:

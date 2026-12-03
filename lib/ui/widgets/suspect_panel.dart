@@ -507,8 +507,15 @@ String? _roomLineSentence(Clue clue, AppLocalizations l10n, NameForms names) {
     );
   }
   if (clue is Seated || clue is InLine) return _seatOrLineSentence(clue, l10n);
-  return null;
+  return _shapeSentence(clue, l10n);
 }
+
+/// The issue-129 [InCorner] and [AloneInRoom] sentences; null otherwise.
+String? _shapeSentence(Clue clue, AppLocalizations l10n) => switch (clue) {
+  InCorner() => _either(clue.negated, l10n.clueInCorner, l10n.clueInCornerNot),
+  AloneInRoom() => _either(clue.negated, l10n.clueAlone, l10n.clueAloneNot),
+  _ => null,
+};
 
 /// [Seated] ships negated only and [InLine] positive only, so the other
 /// polarity is rejected loudly.

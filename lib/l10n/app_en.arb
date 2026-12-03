@@ -116,6 +116,10 @@
       }
     }
   },
+  "clueInCorner": "— in a corner of the room",
+  "clueInCornerNot": "— ~not~ in a corner of the room",
+  "clueAlone": "— alone in the room",
+  "clueAloneNot": "— ~not~ alone in the room",
   "clueSeatedNot": "— ~not~ sitting on a chair or sofa",
   "clueInRow": "— in row {number}",
   "@clueInRow": {

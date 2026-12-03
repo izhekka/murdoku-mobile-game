@@ -63,7 +63,9 @@ bool _holdsAlone(
 /// True when [clue] reads another guest's position (a victim target needs
 /// only the victim cell, so it can pin alone).
 bool _needsOtherGuest(Clue clue) =>
-    clue is SameRoomAs || (_targetOf(clue) ?? victimId) != victimId;
+    clue is SameRoomAs ||
+    clue is AloneInRoom ||
+    (_targetOf(clue) ?? victimId) != victimId;
 
 /// The target id of the target-bearing kinds; null for the rest.
 String? _targetOf(Clue clue) => switch (clue) {

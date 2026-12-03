@@ -486,4 +486,54 @@ void main() {
       );
     });
   });
+  group('InCorner (issue 129)', () {
+    InCorner corner(String id, {bool negated = false}) =>
+        InCorner(suspectId: id, negated: negated);
+
+    test('true on a cell where two room-boundary sides meet', () {
+      // s0 (0,0): grid edge north and west; s1 (0,4): north and east edge.
+      expect(eval(corner('s0')), isTrue);
+      expect(eval(corner('s1')), isTrue);
+      // s2 (2,1), s3 (3,3), s4 (4,2): one boundary side or two parallel.
+      expect(eval(corner('s2')), isFalse);
+      expect(eval(corner('s3')), isFalse);
+      expect(eval(corner('s4')), isFalse);
+    });
+
+    test('a room-neighbour boundary counts like the grid edge', () {
+      // (1,1) of r0: south is r2, east is r1.
+      expect(eval(corner('s0'), at: {...placement, 's0': p(1, 1)}), isTrue);
+      // (0,1) of r0: only the north edge.
+      expect(eval(corner('s0'), at: {...placement, 's0': p(0, 1)}), isFalse);
+    });
+
+    test('negation inverts', () {
+      expect(eval(corner('s0', negated: true)), isFalse);
+      expect(eval(corner('s2', negated: true)), isTrue);
+    });
+  });
+
+  group('AloneInRoom (issue 129)', () {
+    AloneInRoom alone(String id, {bool negated = false}) =>
+        AloneInRoom(suspectId: id, negated: negated);
+    final shared = {...placement, 's1': p(1, 1)}; // s0 and s1 both in r0
+
+    test('true when no other guest stands in the guest room', () {
+      expect(eval(alone('s0')), isTrue);
+      expect(eval(alone('s2')), isTrue);
+    });
+
+    test('false when another guest shares the room', () {
+      expect(eval(alone('s0'), at: shared), isFalse);
+      expect(eval(alone('s1'), at: shared), isFalse);
+      expect(eval(alone('s2'), at: shared), isTrue);
+    });
+
+    test('negation inverts; the victim never counts', () {
+      expect(eval(alone('s0', negated: true), at: shared), isTrue);
+      expect(eval(alone('s0', negated: true)), isFalse);
+      // The victim (2,2) stands in r2 beside s2: still alone.
+      expect(eval(alone('s2')), isTrue);
+    });
+  });
 }

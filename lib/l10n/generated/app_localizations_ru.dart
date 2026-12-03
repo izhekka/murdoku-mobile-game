@@ -161,6 +161,18 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get clueInCorner => '— в углу комнаты';
+
+  @override
+  String get clueInCornerNot => '— ~не~ в углу комнаты';
+
+  @override
+  String get clueAlone => '— один в комнате';
+
+  @override
+  String get clueAloneNot => '— ~не~ один в комнате';
+
+  @override
   String get clueSeatedNot => '— ~не~ сидит на стуле или диване';
 
   @override

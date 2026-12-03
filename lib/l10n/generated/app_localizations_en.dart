@@ -162,6 +162,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get clueInCorner => '— in a corner of the room';
+
+  @override
+  String get clueInCornerNot => '— ~not~ in a corner of the room';
+
+  @override
+  String get clueAlone => '— alone in the room';
+
+  @override
+  String get clueAloneNot => '— ~not~ alone in the room';
+
+  @override
   String get clueSeatedNot => '— ~not~ sitting on a chair or sofa';
 
   @override

@@ -187,6 +187,7 @@ class _Env {
     _buildColStrips();
     _buildNeighborMasks();
     _buildInitMask(objects, victimPos);
+    _buildCornerMask(rooms);
     victimRow = victimPos.row;
     victimCol = victimPos.col;
     victimBesideMask = neighborMask[victimPos.row * g + victimPos.col];
@@ -226,6 +227,9 @@ class _Env {
   late final List<_Mask> colsTo;
   late final List<_Mask> neighborMask;
   late final _Mask initMask;
+
+  /// The cells that are a corner of their room ([isRoomCorner], issue 129).
+  late final _Mask cornerMask;
   late final int victimRow;
   late final int victimCol;
   late final _Mask victimBesideMask;
@@ -313,6 +317,13 @@ class _Env {
 
   void _link(_Mask m, int r, int c) {
     if (r >= 0 && r < g && c >= 0 && c < g) m.set(r * g + c);
+  }
+
+  void _buildCornerMask(List<RoomDef> rooms) {
+    cornerMask = _Mask();
+    for (var i = 0; i < n; i++) {
+      if (isRoomCorner(rooms, posOf(i))) cornerMask.set(i);
+    }
   }
 
   /// Init candidates: every cell except the victim's and blocking cells
@@ -595,21 +606,86 @@ class Deducer {
     return m;
   }
 
-  /// The issue-119 unary kinds ([Seated], [InLine]); null for any other
-  /// kind. Both are plain masks through [_keep]; neither narrows rooms.
+  /// The issue-119 unary kinds ([Seated], [InLine]) and the issue-129
+  /// [InCorner] / [AloneInRoom]; null for any other kind. The first three are
+  /// plain masks through [_keep]; none narrows rooms.
   bool? _lineOrSeated(_State s, Clue clue) {
     if (clue is Seated) return _seatedAnchored(s, clue);
-    if (clue is InLine) {
-      final houses = clue.isCol ? _env.colMask : _env.rowMask;
-      return _keep(
-        s,
-        _env.indexOf[clue.suspectId]!,
-        houses[clue.index],
-        clue.negated,
-      );
-    }
-    return null;
+    if (clue is InLine) return _lineAnchored(s, clue);
+    return _cornerOrAlone(s, clue);
   }
+
+  bool _lineAnchored(_State s, InLine clue) {
+    final houses = clue.isCol ? _env.colMask : _env.rowMask;
+    return _keep(
+      s,
+      _env.indexOf[clue.suspectId]!,
+      houses[clue.index],
+      clue.negated,
+    );
+  }
+
+  /// The issue-129 kinds; null for any other kind.
+  bool? _cornerOrAlone(_State s, Clue clue) => switch (clue) {
+    InCorner() => _cornerAnchored(s, clue),
+    AloneInRoom() => _aloneAnchored(s, clue),
+    _ => null,
+  };
+
+  bool _cornerAnchored(_State s, InCorner clue) =>
+      _keep(s, _env.indexOf[clue.suspectId]!, _env.cornerMask, clue.negated);
+
+  /// Arc-consistent AloneInRoom. Positive: a cell of the card's guest
+  /// survives while every other guest still has a cell outside its room, and
+  /// another guest's cell survives while the card's guest still has a cell
+  /// outside that room. Negated: the card's guest keeps the cells whose room
+  /// some other guest can still take.
+  bool _aloneAnchored(_State s, AloneInRoom clue) {
+    final si = _env.indexOf[clue.suspectId]!;
+    final others = [
+      for (var i = 0; i < _env.suspectCount; i++)
+        if (i != si) i,
+    ];
+    final changed = _aloneSelf(s, si, others, clue.negated);
+    return clue.negated ? changed : _aloneOthers(s, si, others) || changed;
+  }
+
+  /// The card guest's own cells: drops every cell whose room fails
+  /// [_aloneCellOk].
+  bool _aloneSelf(_State s, int si, List<int> others, bool negated) {
+    var changed = false;
+    for (final c in s.cands[si].cells(_env.n)) {
+      if (_aloneCellOk(s, others, _env.cellRoomMask[c], negated)) continue;
+      s.cands[si].clear(c);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /// A card-guest cell in [room] survives when some other guest can still
+  /// share the room (negated) or every other guest can still stay out of it.
+  bool _aloneCellOk(_State s, List<int> others, _Mask room, bool negated) =>
+      negated
+      ? others.any((u) => _hits(s.cands[u], room))
+      : others.every((u) => _outside(s.cands[u], room));
+
+  /// Positive AloneInRoom, the other guests' side: a cell survives while the
+  /// card's guest still has a cell outside its room.
+  bool _aloneOthers(_State s, int si, List<int> others) {
+    var changed = false;
+    for (final u in others) {
+      for (final c in s.cands[u].cells(_env.n)) {
+        if (_outside(s.cands[si], _env.cellRoomMask[c])) continue;
+        s.cands[u].clear(c);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /// True when [cands] holds a cell outside [room].
+  bool _outside(_Mask cands, _Mask room) =>
+      (cands.lo & ~room.lo) != 0 || (cands.hi & ~room.hi) != 0;
 
   /// Seated keeps (or, negated, drops) the occupiable cells.
   bool _seatedAnchored(_State s, Seated clue) {

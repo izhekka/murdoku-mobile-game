@@ -88,6 +88,8 @@ bool? _unaryHolds(
 ) => switch (clue) {
   InRoom(:final roomId) => _roomHolds(roomId, suspectPos, rooms),
   SameRoomAs() => _sameRoomHolds(clue, suspectPos, placement, rooms),
+  InCorner() => isRoomCorner(rooms, suspectPos),
+  AloneInRoom() => _aloneHolds(clue, suspectPos, placement, rooms),
   _ => _lineOrSeatHolds(clue, suspectPos, objects),
 };
 
@@ -102,6 +104,20 @@ bool? _lineOrSeatHolds(Clue clue, Pos suspectPos, List<ObjectDef> objects) =>
 /// [InLine]: the guest stands in the named row or column.
 bool _lineHolds(InLine clue, Pos suspectPos) =>
     (clue.isCol ? suspectPos.col : suspectPos.row) == clue.index;
+
+/// [AloneInRoom]: no other guest shares the guest's room (the victim is not
+/// in [placement], so it never counts).
+bool _aloneHolds(
+  AloneInRoom clue,
+  Pos suspectPos,
+  Map<String, Pos> placement,
+  List<RoomDef> rooms,
+) {
+  final room = roomOf(rooms, suspectPos);
+  return !placement.entries.any(
+    (e) => e.key != clue.suspectId && roomOf(rooms, e.value) == room,
+  );
+}
 
 /// [SameRoomAs]: the guest and the target guest share a room.
 bool _sameRoomHolds(

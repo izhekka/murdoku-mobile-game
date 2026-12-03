@@ -64,6 +64,8 @@ int _budgetFor(Difficulty difficulty) =>
 /// that makes previously generated cases differ from fresh output (clue
 /// rules, gating, board shape) — the stored pools are then discarded on
 /// next load and silently regenerated.
+/// Re-pinned 2026-12-03 for issue #129 (ADR 0020 corner and alone clues,
+/// hard clue mix): stored pools regenerate on next load.
 /// Re-pinned 2026-11-28 for issue #113 (object cards mean the item TYPE,
 /// same-room near, no tautology classes): stored pools regenerate on next
 /// load.
@@ -101,7 +103,7 @@ int _budgetFor(Difficulty difficulty) =>
 /// load. Again for issue #125 (item budget, grouped furniture, pin-pair
 /// clue filter): 12 -> 13. Again for issue #128 (ADR 0019: natural,
 /// themed furniture): 13 -> 14.
-const casePoolGeneratorTag = 14;
+const casePoolGeneratorTag = 15;
 
 /// Issue 119 / ADR 0015: most guests a shipped set may pin to one room
 /// DIRECTLY (a positive room card or a positive item card on a kind that
@@ -1038,6 +1040,65 @@ Set<String> _roomsWithKind(
     if (object.kind == kind) roomOf(rooms, object.pos)!,
 };
 
+/// ADR 0020 — corner and alone cards the visible map already settles: true
+/// when every room the guest can still be in (ADR 0013 closure) makes the
+/// card certain, so it would restate what the map shows. Free cells are room
+/// cells without a blocking item (the victim cell is ignored, so the rule
+/// only ever skips less). Negated InCorner: no possible room has a free
+/// corner. Positive InCorner: every free cell of every possible room is a
+/// corner. Positive AloneInRoom: every possible room has at most one free
+/// cell.
+///
+/// Public seam (like [possibleRoomsFor]; no @visibleForTesting).
+bool entailedByRoomShape(
+  Clue candidate,
+  List<Clue> picked,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  if (candidate is! InCorner && candidate is! AloneInRoom) return false;
+  final free = _possibleFreeCells(candidate, picked, objects, rooms);
+  return free.isNotEmpty && _shapeSettled(candidate, free, rooms);
+}
+
+/// The free cells of each room the candidate's guest can still be in.
+List<List<Pos>> _possibleFreeCells(
+  Clue candidate,
+  List<Clue> picked,
+  List<ObjectDef> objects,
+  List<RoomDef> rooms,
+) {
+  final possible = possibleRoomsFor(
+    candidate.suspectId,
+    picked,
+    objects,
+    rooms,
+  );
+  return [
+    for (final room in rooms.where((r) => possible.contains(r.id)))
+      _freeCells(room, objects),
+  ];
+}
+
+/// True when every possible room's [free] cells make [candidate] certain.
+bool _shapeSettled(Clue candidate, List<List<Pos>> free, List<RoomDef> rooms) =>
+    switch (candidate) {
+      InCorner(negated: true) => free.every(
+        (cells) => !cells.any((c) => isRoomCorner(rooms, c)),
+      ),
+      InCorner() => free.every(
+        (cells) => cells.every((c) => isRoomCorner(rooms, c)),
+      ),
+      AloneInRoom(negated: false) => free.every((cells) => cells.length <= 1),
+      _ => false,
+    };
+
+/// The cells of [room] a guest may stand on (no blocking item).
+List<Pos> _freeCells(RoomDef room, List<ObjectDef> objects) => [
+  for (final c in room.cells)
+    if (!objects.any((o) => !o.occupiable && o.pos == c)) c,
+];
+
 /// ADR 0013 — the closure skip: true when [candidate] is one of the four
 /// room-level card shapes (InRoom and BesideObject, both polarities) and
 /// the guest's OTHER picked cards plus the visible map already settle it —
@@ -1207,7 +1268,8 @@ bool _entailedByMap(
   List<RoomDef> rooms,
 ) =>
     entailedByOwnItemCard(candidate, picked, objects, rooms) ||
-    entailedByBesideRoomPair(candidate, picked, objects, rooms);
+    entailedByBesideRoomPair(candidate, picked, objects, rooms) ||
+    entailedByRoomShape(candidate, picked, objects, rooms);
 
 /// ADR 0011 and ADR 0012: any skip rule fires — adding [candidate] beside
 /// the cards already in [picked] would ship an entailed card.
@@ -1467,6 +1529,8 @@ List<Clue> _cluePool(
     'direction': [],
     'inLine': [],
     'sameRoomAs': [],
+    'inCorner': [],
+    'aloneInRoom': [],
   };
   _positiveCandidates(
     suspects,
@@ -1503,7 +1567,7 @@ List<Clue> _cluePool(
   // never ship more direction cards than the cap. The shuffle call order is
   // untouched (no rng call added or moved).
   final pool = [
-    for (final entry in byType.entries)
+    for (final entry in _typeOrder(difficulty, byType))
       ...(entry.value..shuffle(rng)).take(
         entry.key == 'direction' ? _maxDirectionCards : entry.value.length,
       ),
@@ -1530,6 +1594,20 @@ List<Clue> _cluePool(
   }
   return pool;
 }
+
+/// The pool walk order (issue 129): the minimize walk takes candidates in
+/// pool order, so hard moves the plain in-room cards to the back and the
+/// guest-with-guest, corner and alone cards stay ahead of them. Easy and
+/// standard keep the insertion order.
+Iterable<MapEntry<String, List<Clue>>> _typeOrder(
+  Difficulty difficulty,
+  Map<String, List<Clue>> byType,
+) => difficulty == Difficulty.hard
+    ? [
+        ...byType.entries.where((e) => e.key != 'inRoom'),
+        MapEntry('inRoom', byType['inRoom']!),
+      ]
+    : byType.entries;
 
 /// The positive (non-negated) candidate pool, in the original per-suspect
 /// order: own room, suspect pairs (directions only since issue 113 — the
@@ -1683,10 +1761,32 @@ void _lineAndRoomCandidates(
   if (sp.col != victimPos.col) {
     lines.add(InLine(suspectId: s, index: sp.col, isCol: true, negated: false));
   }
+  final mates = _guestsInRoomOf(sp, s, ids, rooms, solution, same: true);
   byType['sameRoomAs']!.addAll([
-    for (final t in _guestsInRoomOf(sp, s, ids, rooms, solution, same: true))
+    for (final t in mates)
       SameRoomAs(suspectId: s, targetId: t, negated: false),
   ]);
+  _cornerAloneCandidates(s, sp, mates.isEmpty, rooms, victimPos, byType);
+}
+
+/// Issue 129 positive candidates: a corner card when the guest stands in a
+/// room corner; an alone card when no other guest shares his room — never
+/// for the victim's room, whose single guest is alone by the exactly-one
+/// rule (the card would restate it).
+void _cornerAloneCandidates(
+  String s,
+  Pos sp,
+  bool alone,
+  List<RoomDef> rooms,
+  Pos victimPos,
+  Map<String, List<Clue>> byType,
+) {
+  if (isRoomCorner(rooms, sp)) {
+    byType['inCorner']!.add(InCorner(suspectId: s, negated: false));
+  }
+  if (alone && roomOf(rooms, sp) != roomOf(rooms, victimPos)) {
+    byType['aloneInRoom']!.add(AloneInRoom(suspectId: s, negated: false));
+  }
 }
 
 /// The guests other than [s] standing in (or, with [same] false, outside)
@@ -1724,6 +1824,25 @@ void _negatedNewKinds(
     for (final t in _guestsInRoomOf(sp, s, ids, rooms, solution, same: false))
       SameRoomAs(suspectId: s, targetId: t, negated: true),
   ]);
+  _negatedCornerAlone(ids, s, sp, rooms, solution, negated);
+}
+
+/// Issue 129 negated candidates: not in a corner, and not alone (another
+/// guest shares the room).
+void _negatedCornerAlone(
+  List<String> ids,
+  String s,
+  Pos sp,
+  List<RoomDef> rooms,
+  Map<String, Pos> solution,
+  List<Clue> negated,
+) {
+  if (!isRoomCorner(rooms, sp)) {
+    negated.add(InCorner(suspectId: s, negated: true));
+  }
+  if (_guestsInRoomOf(sp, s, ids, rooms, solution, same: true).isNotEmpty) {
+    negated.add(AloneInRoom(suspectId: s, negated: true));
+  }
 }
 
 /// Per-pair candidates: the four strict direction clues. Issue 113

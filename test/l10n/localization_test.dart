@@ -145,7 +145,7 @@ void main() {
       final clueKeys = arb.keys
           .where((k) => k.startsWith('clue') && !k.startsWith('@'))
           .toList();
-      expect(clueKeys.length, 20, reason: path);
+      expect(clueKeys.length, 24, reason: path);
       for (final key in clueKeys) {
         final template = arb[key]! as String;
         expect(

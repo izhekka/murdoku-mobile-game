@@ -45,19 +45,13 @@ extension DifficultyX on Difficulty {
     Difficulty.hard => 14,
   };
 
-  /// Negated clue variants allowed per generated case (issue #10).
-  /// Issue #118 retune pass (the one authorized bounded pass): the deducer
-  /// lost the room-quota channels, and the standard pool could
-  /// chain-solve some layouts — bare generation exhausted 4/150 seeds at
-  /// the old cap (easy and hard kept 0; the window knobs never bound —
-  /// the failing attempts died in the minimizer with a starved pool).
-  /// maxNegatedClues 1 -> 3 for standard grows the pool with true
-  /// candidates; 149/150 seeds generate bare, the rest recover via
-  /// [generateCaseWithRecovery]; easy/hard unchanged.
+  /// Negated clue variants allowed per generated case (issue #10). Standard
+  /// 3 (issue #118 retune: a larger true pool keeps bare generation
+  /// converging); hard 5 (issue 129: not-in-corner and not-alone cards).
   int get maxNegatedClues => switch (this) {
     Difficulty.easy => 0,
     Difficulty.standard => 3,
-    Difficulty.hard => 3,
+    Difficulty.hard => 5,
   };
 
   /// Furniture a guest may sit on: about a third of [objectCount].
@@ -263,6 +257,16 @@ String? roomOf(List<RoomDef> rooms, Pos p) {
     if (room.contains(p)) return room.id;
   }
   return null;
+}
+
+/// True when [p] is a corner of its room (issue 129): two room-boundary
+/// sides meet there, one vertical and one horizontal. A side is a boundary
+/// when it lies on the grid edge or faces a cell of another room.
+bool isRoomCorner(List<RoomDef> rooms, Pos p) {
+  final room = roomOf(rooms, p);
+  bool wall(int dRow, int dCol) =>
+      roomOf(rooms, (row: p.row + dRow, col: p.col + dCol)) != room;
+  return (wall(-1, 0) || wall(1, 0)) && (wall(0, -1) || wall(0, 1));
 }
 
 /// Base class for every clue. A clue is a *rule*: it must hold for the
@@ -619,6 +623,42 @@ class InLine extends Clue {
   };
 }
 
+/// The guest stands in a corner of its room (issue 129, [isRoomCorner]).
+class InCorner extends Clue {
+  const InCorner({required super.suspectId, required super.negated});
+
+  @override
+  String get typeName => 'inCorner';
+
+  @override
+  bool operator ==(Object other) =>
+      other is InCorner &&
+      other.suspectId == suspectId &&
+      other.negated == negated;
+
+  @override
+  int get hashCode => Object.hash(InCorner, suspectId, negated);
+}
+
+/// No other guest stands in the guest's room (issue 129). The victim is not
+/// a guest, so it never counts. Like [SoleNearObject] it constrains guests
+/// it does not name, so the solver evaluates it on a complete placement.
+class AloneInRoom extends Clue {
+  const AloneInRoom({required super.suspectId, required super.negated});
+
+  @override
+  String get typeName => 'aloneInRoom';
+
+  @override
+  bool operator ==(Object other) =>
+      other is AloneInRoom &&
+      other.suspectId == suspectId &&
+      other.negated == negated;
+
+  @override
+  int get hashCode => Object.hash(AloneInRoom, suspectId, negated);
+}
+
 /// Clue builders keyed by the persisted `type` discriminant: one entry per
 /// [Clue] subtype, each reading its own fields from the clue JSON.
 final _clueBuilders = <String, Clue Function(Map<String, Object?> json)>{
@@ -681,6 +721,14 @@ final _clueBuilders = <String, Clue Function(Map<String, Object?> json)>{
     suspectId: json['suspectId'] as String,
     index: json['index'] as int,
     isCol: json['isCol'] as bool,
+    negated: json['negated'] as bool,
+  ),
+  'inCorner': (json) => InCorner(
+    suspectId: json['suspectId'] as String,
+    negated: json['negated'] as bool,
+  ),
+  'aloneInRoom': (json) => AloneInRoom(
+    suspectId: json['suspectId'] as String,
     negated: json['negated'] as bool,
   ),
 };
