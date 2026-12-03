@@ -1,6 +1,6 @@
 # 0016. Murderer-ambiguity gate on standard and hard
 
-**Status:** accepted
+**Status:** accepted; thresholds superseded in part by 0021 (reach 2 -> 3, murderer unplaced on both levels, cap on row/column cards)
 **Date:** 2026-12-02
 
 ## Context

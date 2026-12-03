@@ -110,7 +110,7 @@ void main() {
       );
       expect(
         bare.seed,
-        date == '2031-09-28' ? 2017931032 : 526536146,
+        date == '2031-09-28' ? 1228025466 : 1788759119,
         reason: '$date must generate in window 0 (former corridor date)',
       );
       first[date] = bare.seed;

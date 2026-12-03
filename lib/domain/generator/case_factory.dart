@@ -102,13 +102,17 @@ int _budgetFor(Difficulty difficulty) =>
 /// rectangle splitting): the tag 11 -> 12; stored pools regenerate on next
 /// load. Again for issue #125 (item budget, grouped furniture, pin-pair
 /// clue filter): 12 -> 13. Again for issue #128 (ADR 0019: natural,
-/// themed furniture): 13 -> 14.
-const casePoolGeneratorTag = 15;
+/// themed furniture): 13 -> 14. Again for issue #130 (ADR 0021: candidate
+/// gate on every level, positional cap): 15 -> 16.
+const casePoolGeneratorTag = 16;
 
 /// Issue 119 / ADR 0015: most guests a shipped set may pin to one room
 /// DIRECTLY (a positive room card or a positive item card on a kind that
 /// stands in one room only).
 const _maxDirectPins = 2;
+
+/// Issue 130 / ADR 0021: most `InLine`/`SameRow`/`SameCol` cards per case.
+const _maxPositionalClues = 1;
 
 /// The per-case cap on `DirectionClue` cards of any polarity (issue 111).
 /// Only the positive side can approach it — negated directions are not
@@ -211,9 +215,11 @@ CaseData generateCaseWithRecovery({
 }
 
 /// Issue 125: the add sites never complete a pinning pair (final guard
-/// here); issue 119 / ADR 0015: too many directly pinned guests.
+/// here); issue 119 / ADR 0015: too many directly pinned guests; issue 130:
+/// more than one positional card.
 bool _overPinned(List<Clue> clues, _Prepared prep) =>
     hasPinningPair(clues) ||
+    overPositionalCap(clues) ||
     directPinnedGuests(clues, prep.objects, prep.rooms).length > _maxDirectPins;
 
 /// Issue 125: the cards of [clues] that form a pinning pair — one guest's
@@ -650,6 +656,7 @@ bool _coverageEligible(
 ) =>
     clue.suspectId == suspectId &&
     pinningPairCards([...picked, clue]).isEmpty &&
+    !positionalCapReached(clue, picked) &&
     !_entailedByPicked(clue, picked, objects, rooms) &&
     !forcedByPossibleRooms(clue, picked, objects, rooms);
 
@@ -893,6 +900,29 @@ bool _negatedRoomForcesBeside(
   );
 }
 
+/// Issue 130 / ADR 0021: guests that must keep a candidate cell in the
+/// victim's room after the singles pass. Easy is not gated (1 = trivially
+/// met); standard and hard are 3 (ADR 0021: 4 and 5 exhaust the budget).
+int minVictimRoomReach(Difficulty d) => switch (d) {
+  Difficulty.easy => 1,
+  Difficulty.standard => 3,
+  Difficulty.hard => 3,
+};
+
+/// Issue 130 / ADR 0021: `InLine`/`SameRow`/`SameCol` cards in [clues].
+int positionalClueCount(List<Clue> clues) =>
+    clues.where((c) => c is InLine || c is SameRow || c is SameCol).length;
+
+/// Issue 130 / ADR 0021: [clue] is positional and [picked] already holds
+/// the most positional cards a case may ship, so [clue] never enters.
+bool positionalCapReached(Clue clue, List<Clue> picked) =>
+    positionalClueCount([clue]) > 0 &&
+    positionalClueCount(picked) >= _maxPositionalClues;
+
+/// Issue 130 / ADR 0021: more than one positional card per case.
+bool overPositionalCap(List<Clue> clues) =>
+    positionalClueCount(clues) > _maxPositionalClues;
+
 /// Issue 121 / ADR 0016: the murderer-ambiguity gate. After the singles-only
 /// pass (no probes) standard needs at least 2 guests with a candidate cell in
 /// the victim's room; hard needs the same and the murderer still unplaced, so
@@ -900,6 +930,10 @@ bool _negatedRoomForcesBeside(
 /// singles pass (cannot happen on a solvable set) rejects.
 ///
 /// Public seam (no @visibleForTesting, like [directPinnedGuests]).
+///
+/// Issue 130 / ADR 0021: standard and hard need 3 reachers ([minVictimRoomReach])
+/// and the murderer unplaced. Easy stays ungated: its set is singles-solvable,
+/// so the pass places every guest (measured infeasible at any reach above 1).
 bool murdererAmbiguityOk({
   required Difficulty difficulty,
   required int gridSize,
@@ -925,8 +959,8 @@ bool murdererAmbiguityOk({
   final reach = pass.candidates.values
       .where((cells) => cells.any(victimRoom.cells.contains))
       .length;
-  if (reach < 2) return false;
-  return difficulty != Difficulty.hard || !pass.placed.contains(murdererId);
+  if (reach < minVictimRoomReach(difficulty)) return false;
+  return !pass.placed.contains(murdererId);
 }
 
 /// Issue 119 / ADR 0015: the guests [clues] pin to a single room directly —
@@ -1208,6 +1242,12 @@ List<Clue> _displacementTargets(
 bool _roomLevelCardOf(Clue card, String suspectId) =>
     card.suspectId == suspectId && (card is InRoom || card is BesideObject);
 
+/// Issue 125: a card that completes a pinning pair never enters the set;
+/// issue 130: nor a second positional card.
+bool _blockedByPinCaps(Clue clue, List<Clue> picked) =>
+    pinningPairCards([...picked, clue]).isNotEmpty ||
+    positionalCapReached(clue, picked);
+
 /// ADR 0013 add step — the item-wins displacement and the closure skip,
 /// shared by the candidate add sites. An arriving item-anchored card
 /// ([OnObject], [NearObject], [SoleNearObject], [BesideObject] of either
@@ -1228,8 +1268,7 @@ bool addWithClosure(
   List<ObjectDef> objects,
   List<RoomDef> rooms,
 ) {
-  // Issue 125: a card that completes a pinning pair never enters the set.
-  if (pinningPairCards([...picked, clue]).isNotEmpty) return false;
+  if (_blockedByPinCaps(clue, picked)) return false;
   final displaced = _displacementTargets(clue, picked, objects, rooms);
   if (displaced.isNotEmpty) {
     for (final card in displaced) {

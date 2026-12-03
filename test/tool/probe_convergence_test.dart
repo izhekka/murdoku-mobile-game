@@ -50,9 +50,9 @@ void main() {
       // Re-measured 2026-11-30 for issue #118 (room capacity re-pin):
       // all four values moved with the pipeline/engine/retune change.
       expect(mapping['easy']![0], 0);
-      expect(mapping['easy']![4], 242975839);
-      expect(mapping['standard']![4], 595118777);
-      expect(mapping['hard']![60], 1625817339);
+      expect(mapping['easy']![4], 1050790917);
+      expect(mapping['standard']![4], 631155512);
+      expect(mapping['hard']![60], 295270247);
     });
 
     test('no pinned exhaust seam remains in the measured range (#62)', () {
@@ -64,7 +64,7 @@ void main() {
       // 0 — the attempt-0 derivation is difficulty-independent — while
       // hard/111 dropped it and landed on a later derived attempt).
       final at111 = measureMapping(start: 111, end: 111);
-      expect(at111['hard']![111], 1632791075); // issue #129 re-measure
+      expect(at111['hard']![111], 27671076); // issue #129 re-measure
       expect(at111['easy']![111], 153551689);
     });
   });
@@ -198,15 +198,15 @@ void main() {
       // issue #123 (ADR 0018 compact rooms, tag 12); again 2026-12-03 for issue #129 (tag 15).
       expect(
         digestOf(generateCase(difficulty: Difficulty.easy, seed: 1)),
-        'd272b1a0c0c5db29',
+        'b79c2f38f32b8374',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.hard, seed: 112)),
-        '15cb4811dc8aee5c',
+        '7e7f6128dfeb4c0f',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.standard, seed: 20261119)),
-        '128f4ff837606a71',
+        '534cd6693988ea1c',
       );
     });
 
@@ -279,16 +279,16 @@ void main() {
         expect(rows.length, 2);
         expect(rows[0].date, '2026-11-19');
         expect(rows[0].seed, 20261119);
-        expect(rows[0].digest, '128f4ff837606a71');
+        expect(rows[0].digest, '534cd6693988ea1c');
         expect(rows[1].date, '2026-11-20');
         expect(rows[1].seed, 20261120);
-        expect(rows[1].digest, 'd57b3016ef1071ff');
+        expect(rows[1].digest, '227ed16aebad6c89');
       },
     );
 
     test('an explicit single date prints the live digest (#72)', () {
       final rows = dailyRows(start: DateTime.utc(2026, 11, 19));
-      expect(rows.single.digest, '128f4ff837606a71');
+      expect(rows.single.digest, '534cd6693988ea1c');
     });
 
     test('an explicit range is inclusive across a month boundary (#72)', () {
@@ -305,8 +305,8 @@ void main() {
       final rows = dailyRows(fromGolden: readGoldenEntries(goldenFileDefault));
       expect(
         formatDailyRows(rows),
-        '2026-11-19 20261119 -> 128f4ff837606a71\n'
-        '2026-11-20 20261120 -> d57b3016ef1071ff',
+        '2026-11-19 20261119 -> 534cd6693988ea1c\n'
+        '2026-11-20 20261120 -> 227ed16aebad6c89',
       );
     });
   });
@@ -332,7 +332,7 @@ void main() {
       final result = checkGolden(path);
       expect(
         result.drifted.single,
-        'drift easy/1 live=d272b1a0c0c5db29 committed=deadbeefdeadbeef',
+        'drift easy/1 live=b79c2f38f32b8374 committed=deadbeefdeadbeef',
       );
       expect(result.ok, isEmpty);
     });

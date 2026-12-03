@@ -54,7 +54,8 @@ import 'package:murdoku/ui/widgets/board_view.dart';
 /// wraps the vertex (1, 2). Re-pinned 2026-12-02 for issue #125 (tag 13): hard
 /// seed 10 wraps the vertex (4, 2). Re-pinned 2026-12-03 for issue #128 (tag
 /// 14): hard seed 10 wraps the vertex (2, 2). Re-pinned 2026-12-03 for issue
-/// #129 (tag 15): hard seed 15 wraps the vertex (1, 3).
+/// #129 (tag 15): hard seed 15 wraps the vertex (1, 3). Re-pinned 2026-12-03
+/// for issue #130 (tag 16): hard seed 2 wraps the vertex (2, 5).
 ///
 /// Seed determinism: the pinned fixture and the sweep's room arrangements
 /// are a PRNG snapshot of the current Dart SDK's `Random` stream — re-pin
@@ -70,8 +71,8 @@ final List<SkinTokens> _skins = [stickerTokens, comicTokens, candyTokens];
 
 /// The pinned stage-1 fixture's arrangement.
 const Difficulty _fixtureDifficulty = Difficulty.hard;
-const int _fixtureSeed = 15;
-const Pos _fixtureVertex = (row: 1, col: 3);
+const int _fixtureSeed = 2;
+const Pos _fixtureVertex = (row: 2, col: 5);
 
 /// PRNG snapshot of the current Dart SDK's stream; re-pin after Dart
 /// upgrades (see the file doc).
