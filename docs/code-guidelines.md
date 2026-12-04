@@ -257,10 +257,10 @@ easy 1–4 → 5, 15–19 → 20; standard 1–4 → 5, 28–43 → 44; hard 1�
   splitmix64 finalizer, masked to 31 bits
   (`_derivedSeed` in `case_factory.dart`). Nearby requested seeds walk
   decorrelated attempt streams, so adjacent seeds return distinct cases;
-  the basins above are gone. `dailySeedFor` derivation is untouched, but
-  consecutive dates now generate distinct cases too (the
-  `standard/20261119`/`standard/20261120` golden digests differ since the
-  remap), still deterministic per date.
+  the basins above are gone. Consecutive seeds generate distinct cases too
+  (the `standard/20261119`/`standard/20261120` golden digests differ since
+  the remap — date-shaped seeds are ordinary generation pins there; the
+  daily case itself is random-seeded and cached per UTC date, issue 136).
 - **What still fails is budget exhaust, not convergence.** Exhausts were
   re-scanned after the remap (measured 2026-11-24): easy 0/20000, standard
   5/20000 (0.025%), hard 368/12000 (≈3.1%, chunked windows over seeds
@@ -269,19 +269,16 @@ easy 1–4 → 5, 15–19 → 20; standard 1–4 → 5, 28–43 → 44; hard 1�
   81-seed band at 42848100 is history). The runtime-drawn path routes
   through `generateCaseWithRecovery` (issue 45) — 9 windows of 40 derived
   attempts in total, the exhausted seam plus 8 fresh strides (360
-  attempts) — and its measured seams are
-  re-pinned: hard 111 (single exhausted window), hard 375 → 415 → 455
-  (two-window corridor), and the daily date-seed 2031-09-28 (the issue-60
-  corridor 2055-12-25 now generates directly).
-- **Re-deriving the corridor evidence is repo-native.** The daily
-  date-seed corridor re-pin is backed by `tool/scan_daily_corridors.dart`
-  (issue #71): `dart run tool/scan_daily_corridors.dart [<yyyy-from>
-  <yyyy-to>] [--all]` sweeps the daily UTC date-seeds (default 2019–2060,
-  15,341 cases at standard difficulty, ~3–4 minutes as measured — the
-  failing map the test comment cites) and prints the bare-exhaust dates
-  with their recovery stride; `--all` prints every date instead. Manual or
-  periodic invocation only — NEVER from `make quality`: a minutes-long
-  generator sweep must not gate every commit.
+  attempts) — and its measured seams are re-pinned: hard 111 (single
+  exhausted window) and hard 375 → 415 → 455 (two-window corridor). The
+  former daily corridor seams (e.g. the 2031-09-28 date-seed, issue 60)
+  generate directly on the current pipeline.
+- **The daily corridor evidence is retired (issue 136).** The daily case
+  is generated on demand with a random seed and cached per UTC date in
+  prefs, so an exhaust self-heals by retry and no year-range corridor
+  sweep exists or is needed; the date-derived seed,
+  `tool/scan_daily_corridors.dart` and its sweep tests (issue #71) were
+  removed with it.
 - **Why issue 46 originally froze this (history).** The pinned golden
   digests hash `toJson()`, which includes each attempt's stored seed, so
   any attempt-seed remap drifts them (easy/1 → attempt 5, standard/1 → 5,
@@ -298,11 +295,9 @@ easy 1–4 → 5, 15–19 → 20; standard 1–4 → 5, 28–43 → 44; hard 1�
   widen). The golden-digest half of the re-pin is the same probe (issue
   #72): `digests` reprints the golden literal with freshly measured digests
   — the exact values to transcribe into the digest test; exhaust entries
-  are reported and never fabricated, drift notes go to stderr —
-  `daily [<yyyy-mm-dd> [<yyyy-mm-dd>]]` prints the daily-date digest inputs
-  (no dates = the golden file's date entries; explicit dates sweep
-  difficulty `standard`), and `check` verifies every committed digest live,
-  exiting 1 on drift or exhaust. The digest modes are manual invocation
+  are reported and never fabricated, drift notes go to stderr — and
+  `check` verifies every committed digest live, exiting 1 on drift or
+  exhaust. The digest modes are manual invocation
   only — never part of `make quality`. Then update the convergence table
   together with the golden digests and every measured corridor seam in the
   same change, stating the cause, and mutation-verify the pin's teeth

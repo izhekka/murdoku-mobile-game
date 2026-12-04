@@ -1,8 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:murdoku/app.dart';
-import 'package:murdoku/domain/generator/case_factory.dart';
-import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
 import 'package:murdoku/state/clock.dart';
 import 'package:murdoku/state/game_controller.dart';
@@ -15,7 +13,31 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/seeded_overrides.dart';
 
 void main() {
-  test('same UTC date yields the identical daily case', () async {
+  test(
+    'first start of a day generates a random-seeded case and stores the pair',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(overrides: seededOverrides(prefs));
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+
+      notifier.startDaily('2026-11-19');
+      final state = container.read(gameControllerProvider)!;
+      expect(state.isDaily, isTrue);
+      expect(state.dailyDate, '2026-11-19');
+
+      await Future<void>.delayed(Duration.zero);
+      final cached = repo.loadDailyCase();
+      expect(cached!.date, '2026-11-19');
+      // The whole case is stored — seed, difficulty and board data ride
+      // along, so Statistics and board rendering are unchanged (issue 136).
+      expect(cached.caseData.toJson(), state.caseData.toJson());
+    },
+  );
+
+  test('later starts the same day replay the stored case', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(overrides: seededOverrides(prefs));
@@ -24,10 +46,70 @@ void main() {
 
     notifier.startDaily('2026-11-19');
     final first = container.read(gameControllerProvider)!.caseData;
+    await Future<void>.delayed(Duration.zero);
     notifier.quit();
     notifier.startDaily('2026-11-19');
     final second = container.read(gameControllerProvider)!.caseData;
     expect(second.toJson(), equals(first.toJson()));
+  });
+
+  test('a new UTC day regenerates and prunes to the new pair', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: seededOverrides(prefs));
+    addTearDown(container.dispose);
+    final repo = container.read(prefsRepositoryProvider);
+    final notifier = container.read(gameControllerProvider.notifier);
+
+    notifier.startDaily('2026-11-18');
+    final oldCase = container.read(gameControllerProvider)!.caseData;
+    await Future<void>.delayed(Duration.zero);
+    notifier.quit();
+
+    notifier.startDaily('2026-11-19');
+    final newCase = container.read(gameControllerProvider)!.caseData;
+    expect(newCase.toJson(), isNot(oldCase.toJson()));
+    await Future<void>.delayed(Duration.zero);
+    expect(repo.loadDailyCase()!.date, '2026-11-19');
+    expect(repo.loadDailyCase()!.caseData.toJson(), newCase.toJson());
+
+    // The new day's pair is now the cached one: replaying it reuses it.
+    notifier.quit();
+    notifier.startDaily('2026-11-19');
+    expect(
+      container.read(gameControllerProvider)!.caseData.toJson(),
+      newCase.toJson(),
+    );
+  });
+
+  test('clock moves re-key: each date gets its own generated case', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: seededOverrides(prefs));
+    addTearDown(container.dispose);
+    final repo = container.read(prefsRepositoryProvider);
+    final notifier = container.read(gameControllerProvider.notifier);
+
+    notifier.startDaily('2026-11-20');
+    final forwardCase = container.read(gameControllerProvider)!.caseData;
+    await Future<void>.delayed(Duration.zero);
+    notifier.quit();
+
+    // Clock moved backward: the stored pair is for another date, so the
+    // start regenerates instead of reusing it.
+    notifier.startDaily('2026-11-19');
+    final backwardCase = container.read(gameControllerProvider)!.caseData;
+    expect(backwardCase.toJson(), isNot(forwardCase.toJson()));
+    await Future<void>.delayed(Duration.zero);
+    expect(repo.loadDailyCase()!.date, '2026-11-19');
+    notifier.quit();
+
+    // Clock moved forward again: re-keyed once more, no stale reuse.
+    notifier.startDaily('2026-11-21');
+    final nextCase = container.read(gameControllerProvider)!.caseData;
+    expect(nextCase.toJson(), isNot(backwardCase.toJson()));
+    await Future<void>.delayed(Duration.zero);
+    expect(repo.loadDailyCase()!.date, '2026-11-21');
   });
 
   test('playing across midnight keeps the started date identity', () async {
@@ -78,87 +160,6 @@ void main() {
     );
     expect(repo.loadDailyState().streak, 1);
   });
-
-  test('former corridor date-seeds now generate directly; daily replay stays deterministic (#60, interim #93)', () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final container = ProviderContainer(overrides: seededOverrides(prefs));
-    addTearDown(container.dispose);
-    final notifier = container.read(gameControllerProvider.notifier);
-
-    // Both former corridor date-seeds still generate in window 0, so the
-    // daily start needs no recovery for these dates. Bounded window (issue
-    // #98 owner amendment 2026-12-04: 2019–2036, not 2019–2060 — the
-    // far-future tail protects nothing reachable in the product's
-    // lifetime): the year lanes 2019..2036 re-measured on generator tag 17
-    // scan 6,575 dates with corridor=0, unrecovered=0 — every former
-    // corridor date now generates bare in window 0.
-    // Re-measured 2026-12-04 for the tag-17 hard 9×9 landing:
-    // 2031-09-28 stores 1228025466; 2031-10-23 (the corridor found
-    // 2026-11-28, re-pinned into the bounded window) stores 551753021.
-    // dailySeedFor itself is untouched.
-    final first = <String, int>{};
-    for (final date in const ['2031-09-28', '2031-10-23']) {
-      final bare = generateCase(
-        difficulty: Difficulty.standard,
-        seed: dailySeedFor(parseUtcDate(date)),
-      );
-      expect(
-        bare.seed,
-        date == '2031-09-28' ? 1228025466 : 551753021,
-        reason: '$date must generate in window 0 (former corridor date)',
-      );
-      first[date] = bare.seed;
-
-      notifier.startDaily(date);
-      final state = container.read(gameControllerProvider)!;
-      expect(state.isDaily, isTrue);
-      expect(state.dailyDate, date);
-      expect(
-        state.caseData.seed,
-        first[date],
-        reason: 'a window-0 date plays the bare case',
-      );
-
-      // Daily replay determinism: same date, same case.
-      notifier.quit();
-      notifier.startDaily(date);
-      final second = container.read(gameControllerProvider)!.caseData;
-      expect(
-        second.toJson(),
-        generateCaseWithRecovery(
-          difficulty: Difficulty.standard,
-          seed: dailySeedFor(parseUtcDate(date)),
-        ).toJson(),
-        reason: 'the daily path routes through the recovery-capable start',
-      );
-      expect(second.toJson(), bare.toJson());
-      notifier.quit();
-    }
-  });
-
-  test(
-    'daily case for the fixed date is standard seed 20261120 (issue 49)',
-    () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final container = ProviderContainer(overrides: seededOverrides(prefs));
-      addTearDown(container.dispose);
-      final notifier = container.read(gameControllerProvider.notifier);
-
-      notifier.startDaily('2026-11-20');
-      expect(
-        container.read(gameControllerProvider)!.caseData.toJson(),
-        generateCase(
-          difficulty: Difficulty.standard,
-          seed: dailySeedFor(parseUtcDate('2026-11-20')),
-        ).toJson(),
-        reason:
-            'startDaily routes the fixed date through the standard generator '
-            'with seed dailySeedFor(date)',
-      );
-    },
-  );
 
   testWidgets('daily card shows no done marker when yesterday was completed', (
     tester,

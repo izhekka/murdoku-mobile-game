@@ -8,9 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// GameNotifier.startNewCase (lib/state/game_controller.dart) and flips
 /// coverage-derived CRAP gate data between runs.
 ///
-/// Daily starts are date-seeded via dailySeedFor and ignore the forced
-/// seed; a daily tap is wall-clock deterministic only when the harness
-/// also pins clockProvider to a fixed date (issue 49) — see pumpHome in
+/// Daily starts ignore the forced seed: the first start of a UTC day
+/// generates a random-seeded case and the (date, case) pair is cached in
+/// prefs (issue 136); the case content is therefore random per first
+/// start, and a pinned clockProvider (issue 49) fixes only the date key
+/// the cache and dailyDate assertions use — see pumpHome in
 /// test/ui/screens/home_screen_test.dart.
 ///
 /// The full-app paths these overrides cannot reach are the murdokuBootstrap

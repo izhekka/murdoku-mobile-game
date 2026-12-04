@@ -292,6 +292,66 @@ class CasePool {
   }
 }
 
+/// Persisted (date, case) pair of the on-demand daily (issue 136): the
+/// first daily start of a UTC day stores the generated case, later starts
+/// that day replay it, and storing a new pair replaces the old one — the
+/// replacement is the prune, so at most one pair (the current day's)
+/// exists. The envelope carries `'v': 1` plus the generator-pipeline tag
+/// (`'gen'`, [casePoolGeneratorTag]) like [CasePool]: malformed,
+/// unknown-version or foreign-tag payloads degrade to null — no cache.
+class DailyCaseCache {
+  const DailyCaseCache({required this.date, required this.caseData});
+
+  /// yyyy-mm-dd UTC the case was generated for (the cache key).
+  final String date;
+  final CaseData caseData;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DailyCaseCache &&
+      other.date == date &&
+      other.caseData == caseData;
+
+  @override
+  int get hashCode => Object.hash(date, caseData);
+
+  Map<String, Object?> toJson() => {
+    'v': 1,
+    'gen': casePoolGeneratorTag,
+    'date': date,
+    'caseData': caseData.toJson(),
+  };
+
+  /// Returns null for unknown versions, foreign generator tags or
+  /// malformed payloads — callers treat that as "no cache".
+  static DailyCaseCache? tryFromJson(Map<String, Object?> json) {
+    try {
+      return _tryParse(json);
+    } on Object catch (e) {
+      debugPrint('DailyCaseCache parse failed: $e');
+      return null;
+    }
+  }
+
+  /// Payload validation and construction for a known-good envelope; any
+  /// throw is caught by [tryFromJson] and degrades to null.
+  static DailyCaseCache? _tryParse(Map<String, Object?> json) {
+    if (json['v'] != 1 || json['gen'] != casePoolGeneratorTag) return null;
+    return _fromFields(json);
+  }
+
+  /// Field validation and construction; a non-string/empty date or a
+  /// malformed case payload degrades to null.
+  static DailyCaseCache? _fromFields(Map<String, Object?> json) {
+    final date = json['date'];
+    final caseJson = json['caseData'];
+    if (date is! String || date.isEmpty || caseJson is! Map<String, Object?>) {
+      return null;
+    }
+    return DailyCaseCache(date: date, caseData: CaseData.fromJson(caseJson));
+  }
+}
+
 class PrefsRepository {
   PrefsRepository(this._prefs);
 
@@ -303,6 +363,7 @@ class PrefsRepository {
   static const _dailyKey = 'murdoku.daily';
   static const _tutorialKey = 'murdoku.tutorialSeen';
   static const _casePoolKey = 'murdoku.casePool';
+  static const _dailyCaseKey = 'murdoku.dailyCase';
 
   Settings loadSettings() {
     final raw = _prefs.getString(_settingsKey);
@@ -390,6 +451,24 @@ class PrefsRepository {
 
   Future<void> saveCasePool(CasePool pool) =>
       _prefs.setString(_casePoolKey, jsonEncode(pool.toJson()));
+
+  /// The persisted on-demand daily pair; absent, corrupt or foreign-tag
+  /// payloads degrade to null (never crash).
+  DailyCaseCache? loadDailyCase() {
+    final raw = _prefs.getString(_dailyCaseKey);
+    if (raw == null) return null;
+    try {
+      return DailyCaseCache.tryFromJson(
+        jsonDecode(raw) as Map<String, Object?>,
+      );
+    } on Object catch (e) {
+      debugPrint('daily case cache jsonDecode failed: $e');
+      return null;
+    }
+  }
+
+  Future<void> saveDailyCase(DailyCaseCache cache) =>
+      _prefs.setString(_dailyCaseKey, jsonEncode(cache.toJson()));
 }
 
 /// True when every field-equality check in [checks] holds. The persisted

@@ -16,7 +16,8 @@ follow the clue cards, then accuse the guest who ends up alone with the victim.
   beside, beside-object, and three object-cell kinds: sits on / stays near /
   the only guest near an object) with negations — every clue is a rule,
   always true.
-- Daily case derived from the UTC date, with streak tracking.
+- Daily case generated on demand per UTC date and cached for the day, with
+  streak tracking.
 - Two hints per case, X-mark elimination marks, undo, unlimited position checks.
 - Save/resume across app restarts, statistics per difficulty, light/dark theme.
 - Zero photographic assets: item graphics are bold flat-style icons from

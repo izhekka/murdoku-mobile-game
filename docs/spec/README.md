@@ -68,7 +68,7 @@ itself.
 | 0004 | BesideObject clues mean the same room | 2026-11-21 | accepted |
 | 0006 | Quality gate pipeline (format, lints, CRAP ratchet) | 2026-11-22 | accepted |
 | 0007 | Deduction-chain case verification | 2026-11-28 | accepted |
-| 0008 | Pre-generated case pool for new cases | 2026-11-28 | accepted |
+| 0008 | Pre-generated case pool for new cases | 2026-11-28 | accepted (daily-determinism clause superseded by 0023) |
 | 0009 | Object clue kinds and the direction-card cap | 2026-11-28 | accepted |
 | 0010 | Object cards mean the item type | 2026-11-28 | accepted |
 | 0011 | No card entailed by the guest's own cards | 2026-11-29 | accepted |
@@ -80,5 +80,6 @@ itself.
 | 0019 | Natural furniture placement | 2026-12-03 | accepted |
 | 0020 | Corner and alone-in-room clues, harder hard mix | 2026-12-03 | accepted |
 | 0021 | Candidate gate thresholds and the positional-clue cap | 2026-12-03 | accepted |
+| 0023 | On-demand daily case with a (date, case) cache | 2026-12-05 | accepted |
 
 Scope narrowed 2026-11-22: non-architecture records 0001–0003 and 0005–0007 were removed — recoverable from git history.

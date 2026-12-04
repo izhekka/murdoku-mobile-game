@@ -148,29 +148,36 @@ class GameNotifier extends Notifier<GameState?> {
     unawaited(ref.read(casePoolControllerProvider.notifier).maybeRefill());
   }
 
-  /// Starts the daily case for [utcDate] (seed: dailySeedFor of the UTC
-  /// date). Routes through [generateCaseWithRecovery] so a date whose
-  /// derived seed sits in a budget-exhaustion corridor recovers instead of
-  /// crashing the daily start (issue 60): byte-identical to bare
-  /// generateCase for every currently-generating date-seed; only window-0
-  /// exhaustion strides to fresh seeds.
+  /// Starts the daily case for [utcDate] (issue 136, on-demand daily): the
+  /// first start of a UTC day generates one random-seeded case and stores
+  /// the (date, case) pair in prefs; later starts that day replay the
+  /// stored case. Date keying handles clock moves — a stored pair for any
+  /// other date is replaced by a fresh generation, so each date gets its
+  /// own case and at most the current day's pair remains. Recovery
+  /// ([generateCaseWithRecovery]) absorbs the rare exhausted random seed
+  /// (issue 45); the seed rides on the stored case ([CaseData.seed]).
   void startDaily(
     String utcDate, {
     Difficulty difficulty = Difficulty.standard,
   }) {
+    final repo = ref.read(prefsRepositoryProvider);
+    final cached = repo.loadDailyCase();
+    if (cached != null && cached.date == utcDate) {
+      _start(cached.caseData, isDaily: true, dailyDate: utcDate);
+      return;
+    }
     _start(
       generateCaseWithRecovery(
         difficulty: difficulty,
-        seed: dailySeedFor(_utcDate(utcDate)),
+        seed: Random().nextInt(1 << 30),
       ),
       isDaily: true,
       dailyDate: utcDate,
     );
-  }
-
-  DateTime _utcDate(String yyyyMmDd) {
-    final parts = yyyyMmDd.split('-').map(int.parse).toList();
-    return DateTime.utc(parts[0], parts[1], parts[2]);
+    // Storing the new pair replaces any other day's entry (the prune).
+    unawaited(
+      repo.saveDailyCase(DailyCaseCache(date: utcDate, caseData: _case)),
+    );
   }
 
   void _start(CaseData c, {required bool isDaily, required String dailyDate}) {

@@ -339,6 +339,8 @@ void main() {
     final notifier = container.read(gameControllerProvider.notifier);
     notifier.startDaily('2026-11-19');
     final first = container.read(gameControllerProvider)!.caseData;
+    // The (date, case) cache write lands before the replay start reads it.
+    await Future<void>.delayed(Duration.zero);
     notifier.quit();
     notifier.startDaily('2026-11-19');
     final second = container.read(gameControllerProvider)!.caseData;

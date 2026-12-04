@@ -405,6 +405,98 @@ void main() {
     });
   });
 
+  group('daily case cache (issue 136)', () {
+    test('defaults to null on empty storage', () {
+      expect(repo.loadDailyCase(), isNull);
+    });
+
+    test('envelope round-trips with v and gen tags', () async {
+      final cached = DailyCaseCache(
+        date: '2026-11-19',
+        caseData: fixtureCase(),
+      );
+      await repo.saveDailyCase(cached);
+      expect(repo.loadDailyCase(), cached);
+      final raw = prefs.getString('murdoku.dailyCase')!;
+      expect(raw, contains('"v":1'));
+      expect(raw, contains('"gen":$casePoolGeneratorTag'));
+      expect(raw, contains('"date":"2026-11-19"'));
+    });
+
+    test('corrupt payloads degrade to null', () async {
+      const key = 'murdoku.dailyCase';
+      await prefs.setString(key, '{not json');
+      expect(repo.loadDailyCase(), isNull);
+      await prefs.setString(key, '[]');
+      expect(repo.loadDailyCase(), isNull);
+      await prefs.setString(key, '{}');
+      expect(repo.loadDailyCase(), isNull);
+    });
+
+    test('unknown schema version degrades to null', () async {
+      await prefs.setString(
+        'murdoku.dailyCase',
+        '{"v": 99, "gen": $casePoolGeneratorTag, '
+            '"date": "2026-11-19", "caseData": {}}',
+      );
+      expect(repo.loadDailyCase(), isNull);
+    });
+
+    test('foreign generator tag discards the cache', () async {
+      final envelope = DailyCaseCache(
+        date: '2026-11-19',
+        caseData: fixtureCase(),
+      ).toJson();
+      envelope['gen'] = casePoolGeneratorTag + 1;
+      await prefs.setString('murdoku.dailyCase', jsonEncode(envelope));
+      expect(repo.loadDailyCase(), isNull);
+    });
+
+    test('malformed caseData degrades to null', () async {
+      final envelope = DailyCaseCache(
+        date: '2026-11-19',
+        caseData: fixtureCase(),
+      ).toJson();
+      envelope['caseData'] = {'difficulty': 'nope'};
+      expect(DailyCaseCache.tryFromJson(envelope), isNull);
+    });
+
+    test('non-string date degrades to null', () async {
+      final envelope = DailyCaseCache(
+        date: '2026-11-19',
+        caseData: fixtureCase(),
+      ).toJson();
+      envelope['date'] = 5;
+      expect(DailyCaseCache.tryFromJson(envelope), isNull);
+    });
+
+    test('empty date degrades to null', () async {
+      final envelope = DailyCaseCache(
+        date: '2026-11-19',
+        caseData: fixtureCase(),
+      ).toJson();
+      envelope['date'] = '';
+      expect(DailyCaseCache.tryFromJson(envelope), isNull);
+    });
+
+    test('equality compares date and case', () {
+      final a = DailyCaseCache(date: '2026-11-19', caseData: fixtureCase());
+      final copy = DailyCaseCache(date: '2026-11-19', caseData: fixtureCase());
+      final otherDate = DailyCaseCache(
+        date: '2026-11-20',
+        caseData: fixtureCase(),
+      );
+      final otherCase = DailyCaseCache(
+        date: '2026-11-19',
+        caseData: fixtureCase().copyWith(seed: 43),
+      );
+      expect(a, copy);
+      expect(a.hashCode, copy.hashCode);
+      expect(a, isNot(otherDate));
+      expect(a, isNot(otherCase));
+    });
+  });
+
   test('Stats equality compares counters, maps and lengths (issue 35)', () {
     final a = Stats();
     final b = Stats();

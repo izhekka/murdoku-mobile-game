@@ -19,15 +19,11 @@
 ///   digests: the exact values to transcribe at a re-pin. Exhaust entries
 ///   are reported and skipped (never fabricated); drift against the
 ///   committed bytes goes to stderr so stdout stays a clean literal.
-/// - `daily [<yyyy-mm-dd> [<yyyy-mm-dd>]]` — the daily-date digest inputs:
-///   per UTC date `yyyy-mm-dd seed -> digest`. No dates means the golden
-///   file's date-shaped entries (the daily-card assertions' inputs); an
-///   explicit single date or inclusive range sweeps difficulty `standard`.
 /// - `check` — verifies every committed digest live; prints per-entry
 ///   `ok`/`drift`/`exhausts` lines and exits 1 on any drift or exhaust.
 ///
 /// The digest surface is read-only over the generator and fully
-/// deterministic (no wall-clock inputs): daily/check output is identical
+/// deterministic (no wall-clock inputs): check output is identical
 /// across two consecutive runs. All modes are MANUAL invocation only —
 /// never wired into `make quality` (same boundary as the #62 probe).
 ///
@@ -51,7 +47,7 @@ import 'package:murdoku/domain/models.dart';
 
 /// Output form of the probe: mapping rows, the transcribable map literal,
 /// or the golden-digest modes of issue #72.
-enum ProbeMode { mapping, map, digests, daily, check }
+enum ProbeMode { mapping, map, digests, check }
 
 /// The committed golden-digest file the digest modes read (repo-relative —
 /// run the probe from the repo root, like the crap_check lcov defaults).
@@ -147,103 +143,6 @@ List<GoldenEntry> parseGoldenEntries(String source) {
 /// propagates — the CLI wrapper turns a missing file into exit 2.
 List<GoldenEntry> readGoldenEntries(String path) =>
     parseGoldenEntries(File(path).readAsStringSync());
-
-/// Last day of [month] in [year] — `DateTime.utc(y, m + 1, 0)` normalizes
-/// past month 12, so December resolves to the year's final day.
-int daysInMonth(int year, int month) => DateTime.utc(year, month + 1, 0).day;
-
-/// True when [seed] is a dailySeedFor-shaped UTC date (2019 onward — the
-/// daily domain): month 1..12 and a day the month actually has. Ordinary
-/// pin seeds (1, 101, 112, ...) are short, so they never read as dates.
-bool isDailySeed(int seed) {
-  if (seed < 20190101) return false;
-  final year = seed ~/ 10000;
-  if (year > 9999) return false;
-  final month = seed ~/ 100 % 100;
-  final day = seed % 100;
-  return month >= 1 &&
-      month <= 12 &&
-      day >= 1 &&
-      day <= daysInMonth(year, month);
-}
-
-/// yyyy-mm-dd (UTC), the daily identity format (state/clock.dart's
-/// formatUtcDate — not importable from a plain `dart run` tool: it drags
-/// flutter_riverpod in).
-String formatDate(DateTime utc) =>
-    '${utc.year.toString().padLeft(4, '0')}-'
-    '${utc.month.toString().padLeft(2, '0')}-'
-    '${utc.day.toString().padLeft(2, '0')}';
-
-/// Calendar-valid parsing of a `yyyy-mm-dd` UTC date into a UTC-midnight
-/// date: parts are decimal ints (padding is not enforced) and non-calendar
-/// values (2026-02-30, month 13) are rejected — DateTime normalization
-/// would silently roll them over, making a sweep non-deterministic against
-/// its own date labels. Returns null on any malformed input.
-DateTime? parseDateArg(String yyyyMmDd) {
-  final parts = yyyyMmDd.split('-').map(int.tryParse).toList();
-  if (parts.length != 3 || parts.contains(null)) return null;
-  final year = parts[0]!;
-  final month = parts[1]!;
-  final day = parts[2]!;
-  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
-    return null;
-  }
-  return DateTime.utc(year, month, day);
-}
-
-/// The daily-date digest surface (issue #72): one row per date. Two shapes:
-/// - [fromGolden] — the golden file's date-shaped entries, the exact inputs
-///   the daily-card digest assertions pin (dates derived from the seeds).
-/// - [start] — an explicit inclusive UTC date range (`end` defaults to
-///   [start]), at difficulty `standard`, the daily-path difficulty.
-/// A null digest marks a bare-generation exhaust.
-List<({String date, int seed, String? digest})> dailyRows({
-  List<GoldenEntry>? fromGolden,
-  DateTime? start,
-  DateTime? end,
-}) {
-  if (fromGolden != null) {
-    return [
-      for (final entry in fromGolden.where((e) => isDailySeed(e.seed)))
-        (
-          date: formatDate(
-            DateTime.utc(
-              entry.seed ~/ 10000,
-              entry.seed ~/ 100 % 100,
-              entry.seed % 100,
-            ),
-          ),
-          seed: entry.seed,
-          digest: digestFor(entry.difficulty, entry.seed),
-        ),
-    ];
-  }
-  if (start == null) return const [];
-  final stop = end ?? start;
-  final rows = <({String date, int seed, String? digest})>[];
-  for (
-    var date = start;
-    !date.isAfter(stop);
-    date = date.add(const Duration(days: 1))
-  ) {
-    final seed = dailySeedFor(date);
-    rows.add((
-      date: formatDate(date),
-      seed: seed,
-      digest: digestFor(Difficulty.standard, seed),
-    ));
-  }
-  return rows;
-}
-
-/// One `yyyy-mm-dd seed -> digest` row per daily date; an exhaust row
-/// renders `yyyy-mm-dd seed -> exhausts`.
-String formatDailyRows(List<({String date, int seed, String? digest})> rows) =>
-    [
-      for (final row in rows)
-        '${row.date} ${row.seed} -> ${row.digest ?? 'exhausts'}',
-    ].join('\n');
 
 /// Per-entry verification of already-parsed committed digests, live from
 /// [generateCase]: `ok <key>`, `drift <key> live=<live> committed=<that>`,
@@ -350,28 +249,12 @@ String formatMapLiteral(Map<String, Map<int, int?>> mapping) {
 /// Parsed CLI usage. `mapping`/`map` carry the inclusive `[start, end]`
 /// requested-seed range, defaults `mapping` over 0..60 (the §13 pin
 /// domain) and a mode-only invocation keeps the default end; `digests`/
-/// `check` carry nothing; `daily` carries 0..2 strict `yyyy-mm-dd` dates
-/// (none = golden-file default; one = a single date; two = an inclusive
-/// range). Returns null on any malformed usage: unknown mode, non-integer
-/// or negative seed, inverted range, invalid calendar date, or extra
-/// arguments beyond the mode's surface.
-({
-  ProbeMode mode,
-  int start,
-  int end,
-  DateTime? dailyStart,
-  DateTime? dailyEnd,
-})?
-parseArgs(List<String> args) {
-  ({
-    ProbeMode mode,
-    int start,
-    int end,
-    DateTime? dailyStart,
-    DateTime? dailyEnd,
-  })?
-  bare(ProbeMode mode) =>
-      (mode: mode, start: 0, end: 60, dailyStart: null, dailyEnd: null);
+/// `check` carry nothing. Returns null on any malformed usage: unknown
+/// mode, non-integer or negative seed, inverted range, or extra arguments
+/// beyond the mode's surface.
+({ProbeMode mode, int start, int end})? parseArgs(List<String> args) {
+  ({ProbeMode mode, int start, int end})? bare(ProbeMode mode) =>
+      (mode: mode, start: 0, end: 60);
   if (args.isEmpty) {
     return bare(ProbeMode.mapping);
   }
@@ -379,7 +262,6 @@ parseArgs(List<String> args) {
     'mapping' => ProbeMode.mapping,
     'map' => ProbeMode.map,
     'digests' => ProbeMode.digests,
-    'daily' => ProbeMode.daily,
     'check' => ProbeMode.check,
     _ => null,
   };
@@ -388,31 +270,13 @@ parseArgs(List<String> args) {
     if (args.length > 1) return null;
     return bare(mode);
   }
-  if (mode == ProbeMode.daily) {
-    final rest = args.skip(1).toList();
-    if (rest.length > 2) return null;
-    final dates = <DateTime>[];
-    for (final arg in rest) {
-      final date = parseDateArg(arg);
-      if (date == null) return null;
-      dates.add(date);
-    }
-    if (dates.length == 2 && dates[0].isAfter(dates[1])) return null;
-    return (
-      mode: mode,
-      start: 0,
-      end: 60,
-      dailyStart: dates.isEmpty ? null : dates.first,
-      dailyEnd: dates.isEmpty ? null : dates.last,
-    );
-  }
   final bounds = <int?>[for (final arg in args.skip(1)) int.tryParse(arg)];
   if (args.length > 3) return null;
   if (bounds.contains(null)) return null;
   final start = bounds.isEmpty ? 0 : bounds[0]!;
   final end = bounds.length < 2 ? 60 : bounds[1]!;
   if (start < 0 || end < 0 || start > end) return null;
-  return (mode: mode, start: start, end: end, dailyStart: null, dailyEnd: null);
+  return (mode: mode, start: start, end: end);
 }
 
 void main(List<String> args) {
@@ -420,8 +284,7 @@ void main(List<String> args) {
   if (parsed == null) {
     stderr.writeln(
       'probe_convergence: usage: dart run tool/probe_convergence.dart '
-      '[mapping|map [<start> [<end>]]] | digests | '
-      'daily [<yyyy-mm-dd> [<yyyy-mm-dd>]] | check',
+      '[mapping|map [<start> [<end>]]] | digests | check',
     );
     // Usage error — the tool/flutter_test_lock.dart convention.
     exitCode = 2;
@@ -436,8 +299,6 @@ void main(List<String> args) {
       _printMapMode(start: parsed.start, end: parsed.end);
     case ProbeMode.digests:
       _printDigestsMode();
-    case ProbeMode.daily:
-      _printDailyMode(start: parsed.dailyStart, end: parsed.dailyEnd);
     case ProbeMode.check:
       _printCheckMode();
   }
@@ -489,18 +350,6 @@ void _printDigestsMode() {
     resolved.add((entry: entry, digest: digest));
   }
   stdout.writeln(formatDigestsLiteral(resolved));
-}
-
-void _printDailyMode({required DateTime? start, required DateTime? end}) {
-  List<({String date, int seed, String? digest})>? rows;
-  if (start != null) {
-    rows = dailyRows(start: start, end: end);
-  } else {
-    final entries = readGoldenOrExit();
-    if (entries == null) return;
-    rows = dailyRows(fromGolden: entries);
-  }
-  stdout.writeln(formatDailyRows(rows));
 }
 
 void _printCheckMode() {

@@ -162,25 +162,8 @@ void main() {
       expect(parseArgs(const ['digests', 'x']), isNull);
       expect(parseArgs(const ['check'])!.mode, ProbeMode.check);
       expect(parseArgs(const ['check', 'y']), isNull);
-    });
-
-    test('parses daily dates strictly (#72)', () {
-      final none = parseArgs(const ['daily']);
-      expect(none!.dailyStart, isNull);
-      expect(none.dailyEnd, isNull);
-      final single = parseArgs(const ['daily', '2026-11-19']);
-      expect(single!.dailyStart, DateTime.utc(2026, 11, 19));
-      expect(single.dailyEnd, DateTime.utc(2026, 11, 19));
-      final range = parseArgs(const ['daily', '2026-11-19', '2026-11-20']);
-      expect(range!.dailyStart, DateTime.utc(2026, 11, 19));
-      expect(range.dailyEnd, DateTime.utc(2026, 11, 20));
-      expect(parseArgs(const ['daily', '2026-02-30']), isNull); // no such day
-      expect(parseArgs(const ['daily', '20261119']), isNull); // missing dashes
-      expect(
-        parseArgs(const ['daily', '2026-11-20', '2026-11-19']),
-        isNull, // inverted
-      );
-      expect(parseArgs(const ['daily', 'a', 'b', 'c']), isNull); // extra
+      // The retired deterministic-daily mode is no longer a mode (issue 136).
+      expect(parseArgs(const ['daily']), isNull);
     });
   });
 
@@ -262,57 +245,6 @@ void main() {
         );
       },
     );
-
-    test('isDailySeed selects valid daily-date shapes (#72)', () {
-      expect(isDailySeed(20261119), isTrue);
-      expect(isDailySeed(20261120), isTrue);
-      expect(isDailySeed(20261301), isFalse); // month 13
-      expect(isDailySeed(20261131), isFalse); // Nov has 30 days
-      expect(isDailySeed(1234567), isFalse); // short
-      expect(isDailySeed(11212), isFalse); // short
-    });
-  });
-
-  group('daily rows', () {
-    test(
-      'the golden-driven default reproduces the daily-date inputs (#72)',
-      () {
-        final rows = dailyRows(
-          fromGolden: readGoldenEntries(goldenFileDefault),
-        );
-        expect(rows.length, 2);
-        expect(rows[0].date, '2026-11-19');
-        expect(rows[0].seed, 20261119);
-        expect(rows[0].digest, '534cd6693988ea1c');
-        expect(rows[1].date, '2026-11-20');
-        expect(rows[1].seed, 20261120);
-        expect(rows[1].digest, '227ed16aebad6c89');
-      },
-    );
-
-    test('an explicit single date prints the live digest (#72)', () {
-      final rows = dailyRows(start: DateTime.utc(2026, 11, 19));
-      expect(rows.single.digest, '534cd6693988ea1c');
-    });
-
-    test('an explicit range is inclusive across a month boundary (#72)', () {
-      final rows = dailyRows(
-        start: DateTime.utc(2026, 11, 30),
-        end: DateTime.utc(2026, 12),
-      );
-      expect(rows.map((r) => r.date), ['2026-11-30', '2026-12-01']);
-      expect(rows.map((r) => r.seed), [20261130, 20261201]);
-      expect(rows.where((r) => r.digest != null).length, 2);
-    });
-
-    test('formatDailyRows shapes the date digest lines (#72)', () {
-      final rows = dailyRows(fromGolden: readGoldenEntries(goldenFileDefault));
-      expect(
-        formatDailyRows(rows),
-        '2026-11-19 20261119 -> 534cd6693988ea1c\n'
-        '2026-11-20 20261120 -> 227ed16aebad6c89',
-      );
-    });
   });
 
   group('checkGolden', () {

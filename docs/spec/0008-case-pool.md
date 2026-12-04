@@ -1,6 +1,6 @@
 # 0008. Pre-generated case pool for new cases
 
-**Status:** accepted
+**Status:** accepted; the "daily cases stay seed-deterministic" clause superseded by 0023 (the daily case is generated on demand and cached per UTC date)
 **Date:** 2026-11-28
 
 ## Context

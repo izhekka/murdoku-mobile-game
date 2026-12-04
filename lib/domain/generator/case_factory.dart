@@ -56,9 +56,10 @@ const _gatedRetryBudget = 600;
 int _budgetFor(Difficulty difficulty) =>
     difficulty == Difficulty.easy ? _retryBudget : _gatedRetryBudget;
 
-/// Tag of the generator pipeline whose output lives in persisted pools
-/// (issue 108). The case-pool envelope stores it alongside the cases; on
-/// load a mismatching tag degrades the whole pool to empty, so a changed
+/// Tag of the generator pipeline whose output lives in persisted stores
+/// (issue 108): the case pools and, since issue 136, the on-demand daily
+/// (date, case) cache. The envelopes store it alongside the cases; on
+/// load a mismatching tag degrades the store to empty, so a changed
 /// pipeline (e.g. ADR 0007 gating) never serves stale-quality cases.
 /// BUMP PROTOCOL: bump by 1 whenever generation semantics change in a way
 /// that makes previously generated cases differ from fresh output (clue
@@ -211,7 +212,8 @@ CaseData generateCase({required Difficulty difficulty, required int seed}) {
 /// fresh attempt seeds unlike any previous window's (the sequential
 /// mapping re-walked tried seeds instead); a rare exhaust therefore
 /// retries genuinely new ground. Deterministic in [seed] (forced-seed
-/// tests stay reproducible), and [dailySeedFor] derivation is untouched.
+/// tests stay reproducible; the on-demand daily (issue 136) also calls
+/// this with a runtime-drawn seed and records it on the stored case).
 ///
 /// Give-up safety: the loop spans `recoveryWindows + 1` windows, each
 /// deriving 40 fresh attempts — the shipped default covers 360 derived
