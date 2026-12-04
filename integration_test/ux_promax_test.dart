@@ -150,6 +150,11 @@ void main() {
     expect(find.text(l10n.victoryTitle), findsOneWidget);
     await tester.tap(find.text(l10n.victoryDone));
     await tester.pumpAndSettle();
+    // Issue 132: Done stays on the game screen — the back arrow reaches
+    // home (no quit confirmation on a finished game) before the stats hop.
+    expect(find.byKey(const Key('board_view')), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.statsTitle));
     await tester.pumpAndSettle();
     expect(find.text(l10n.statsEmpty), findsNothing);

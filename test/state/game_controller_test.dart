@@ -98,6 +98,35 @@ void main() {
     expect(repo.loadActiveGame(), isNull, reason: 'win clears the save');
   });
 
+  test('accusing on an empty board wins and lays out the full solution '
+      '(issue 132)', () async {
+    final container = await makeContainer();
+    addTearDown(container.dispose);
+    final repo = container.read(prefsRepositoryProvider);
+    final notifier = container.read(gameControllerProvider.notifier);
+
+    notifier.startNewCase(Difficulty.easy, seed: 3);
+    // A pre-existing X mark makes the "xMarks is empty" assertion
+    // load-bearing (an empty-board start would satisfy it vacuously).
+    notifier.setTool(Tool.markX);
+    notifier.tapCell(p(4, 0));
+    expect(container.read(gameControllerProvider)!.xMarks, {p(4, 0)});
+    final correct = notifier.accuse(fixedCase.murdererId);
+    expect(correct, isTrue);
+    final state = container.read(gameControllerProvider)!;
+    expect(state.phase, GamePhase.won);
+    expect(
+      state.placed,
+      fixedCase.solution,
+      reason:
+          'the full solution is '
+          'on the board so the player can review it',
+    );
+    expect(state.xMarks, isEmpty);
+    await Future<void>.delayed(Duration.zero);
+    expect(repo.loadActiveGame(), isNull, reason: 'win clears the save');
+  });
+
   test('wrong accusation increments mistakes and keeps playing', () async {
     final container = await makeContainer();
     addTearDown(container.dispose);

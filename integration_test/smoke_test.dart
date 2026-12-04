@@ -11,7 +11,8 @@ import 'package:murdoku/ui/widgets/suspect_panel.dart';
 
 /// Full-loop smoke test on the real app (default locale — Russian):
 /// home → new easy case → place every guest via board taps → auto accuse
-/// prompt → correct accusation → victory dialog → back home → daily case.
+/// prompt → correct accusation → victory dialog → Done stays on the game
+/// screen (issue 132) → back arrow to home → daily case.
 ///
 /// Run: `flutter test integration_test/smoke_test.dart -d <device>`
 /// (needs a device/emulator — macOS/iOS builds additionally require Xcode).
@@ -76,13 +77,18 @@ void main() {
     await tester.tap(find.text(murdererName).last);
     await tester.pumpAndSettle();
 
-    // Victory dialog → Done → back home.
+    // Victory dialog → Done → the game screen stays (issue 132); the back
+    // arrow then leaves for home with no quit confirmation (the win cleared
+    // the save).
     expect(find.text(l10n.victoryTitle), findsOneWidget);
     await tester.tap(find.text(l10n.victoryDone));
     await tester.pumpAndSettle();
 
     final wonState = containerOf(tester).read(gameControllerProvider)!;
     expect(wonState.phase, GamePhase.won);
+    expect(find.byKey(const Key('board_view')), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
 
     // Daily card leads into a fresh daily case.
     // Issue 49: this daily start stays wall-clock dated — murdokuBootstrap

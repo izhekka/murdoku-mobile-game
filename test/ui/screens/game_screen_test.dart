@@ -123,6 +123,29 @@ Future<void> placeFirstGuest(WidgetTester tester) async {
   await tapCell(tester, first.value.row, first.value.col);
 }
 
+/// Scrolls the accuse sheet to the murderer tile and taps it. Shared by the
+/// victory-flow tests: the tile can sit below the sheet fold and the name
+/// can also appear on displayed clue cards, so the finder is scoped to the
+/// sheet.
+Future<void> accuseMurderer(WidgetTester tester, AppLocalizations l10n) async {
+  final names = NameForms.forLocale(l10n.localeName, fixedCase);
+  final murdererTile = find.descendant(
+    of: find.byType(AccuseSheet),
+    matching: find.text(names.nom(fixedCase.murdererId)),
+  );
+  await tester.scrollUntilVisible(
+    murdererTile,
+    50,
+    scrollable: find.descendant(
+      of: find.byType(AccuseSheet),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(murdererTile);
+  await tester.pumpAndSettle();
+}
+
 /// Ideal (unclamped) height the paragraph's text needs at its laid-out
 /// width: a rendered paragraph shorter than this is being clipped. Uses the
 /// render object's own intrinsics so the room chip's placeholder dimensions
@@ -1676,7 +1699,8 @@ void main() {
       expect(find.text(l10n.hintEliminate), findsOneWidget);
     });
 
-    testWidgets('dismissing the victory dialog navigates home', (tester) async {
+    testWidgets('dismissing the victory dialog keeps the solved board on '
+        'screen (issue 132)', (tester) async {
       await pumpGame(tester, tutorialSeen: true);
       final l10n = l10nOf(tester);
       final notifier = container.read(gameControllerProvider.notifier);
@@ -1688,30 +1712,23 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      final names = NameForms.forLocale(l10n.localeName, fixedCase);
-      // Scope to the accuse sheet and scroll to the tile (issue 61: the
-      // fixture case content changed — the unscoped `.last` name can hit a
-      // clue card or a below-the-fold sheet tile).
-      final murdererTile = find.descendant(
-        of: find.byType(AccuseSheet),
-        matching: find.text(names.nom(fixedCase.murdererId)),
-      );
-      await tester.scrollUntilVisible(
-        murdererTile,
-        50,
-        scrollable: find.descendant(
-          of: find.byType(AccuseSheet),
-          matching: find.byType(Scrollable),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(murdererTile);
-      await tester.pumpAndSettle();
+      await accuseMurderer(tester, l10n);
       expect(find.byType(VictoryDialog), findsOneWidget);
 
       await tester.tap(find.text(l10n.victoryDone));
       await tester.pumpAndSettle();
-      expect(find.text(l10n.appTitle), findsOneWidget);
+      expect(find.byType(VictoryDialog), findsNothing);
+      expect(find.byType(HomeScreen), findsNothing);
+      expect(find.byKey(const Key('board_view')), findsOneWidget);
+      expect(find.byType(SuspectPanel), findsOneWidget);
+      expect(container.read(gameControllerProvider)!.phase, GamePhase.won);
+
+      // The back arrow leaves for home with no quit confirmation: the win
+      // cleared the save, so "your progress will be lost" is false.
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.text(l10n.quitConfirmTitle), findsNothing);
     });
   });
 
@@ -2001,6 +2018,65 @@ void main() {
       expect(container.read(gameControllerProvider)!.notes, {
         's0': cells.toSet(),
       });
+    });
+  });
+
+  group('stay on the game screen after a win (issue 132)', () {
+    testWidgets('a toolbar accusation on an empty board lays out the full '
+        'solution after Done', (tester) async {
+      await pumpGame(tester, tutorialSeen: true);
+      final l10n = l10nOf(tester);
+
+      await tester.tap(find.byKey(const Key('tool_accuse')));
+      await tester.pumpAndSettle();
+      await accuseMurderer(tester, l10n);
+      await tester.tap(find.text(l10n.victoryDone));
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(gameControllerProvider)!.placed,
+        fixedCase.solution,
+        reason: 'every guest sits on its solution cell after the win',
+      );
+    });
+
+    testWidgets('on a finished game the pause menu Abandon case leaves for '
+        'home with no quit dialog', (tester) async {
+      await pumpGame(tester, tutorialSeen: true);
+      final l10n = l10nOf(tester);
+
+      await tester.tap(find.byKey(const Key('tool_accuse')));
+      await tester.pumpAndSettle();
+      await accuseMurderer(tester, l10n);
+      await tester.tap(find.text(l10n.victoryDone));
+      await tester.pumpAndSettle();
+      expect(container.read(gameControllerProvider)!.phase, GamePhase.won);
+
+      await tester.tap(find.byIcon(Icons.pause));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.abandonCase));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.text(l10n.quitConfirmTitle), findsNothing);
+    });
+
+    testWidgets('after a reveal the back arrow leaves for home with no quit '
+        'dialog', (tester) async {
+      await pumpGame(tester, tutorialSeen: true);
+      final l10n = l10nOf(tester);
+
+      await tester.tap(find.byKey(const Key('tool_hint')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.revealSolution));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.revealSolution).last);
+      await tester.pumpAndSettle();
+      expect(container.read(gameControllerProvider)!.phase, GamePhase.revealed);
+
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.text(l10n.quitConfirmTitle), findsNothing);
     });
   });
 }

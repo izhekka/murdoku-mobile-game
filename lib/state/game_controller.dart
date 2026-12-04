@@ -410,6 +410,12 @@ class GameNotifier extends Notifier<GameState?> {
     final s = _state;
     if (s == null || s.phase != GamePhase.playing) return false;
     if (suspectId == _case.murdererId) {
+      // Issue 132: lay out the full solution so a win on an incomplete or
+      // wrong board leaves something to review (same assignment as
+      // revealSolution).
+      _placed = Map.of(_case.solution);
+      _xMarks = {};
+      _notes = {};
       state = _compose(phase: GamePhase.won);
       unawaited(ref.read(prefsRepositoryProvider).clearActiveGame());
       return true;

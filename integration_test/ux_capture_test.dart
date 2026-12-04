@@ -283,6 +283,13 @@ void main() {
       await tester.tap(find.text(l10n.victoryDone));
       await tester.pumpAndSettle();
 
+      // Issue 132: Done stays on the game screen — tap the back arrow to
+      // reach home (no quit confirmation on a finished game) before the
+      // next step that starts from home.
+      expect(find.byKey(const Key('board_view')), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+
       // 16. Stats populated by the solved run.
       await pushFromHome(l10n.statsTitle);
       expect(find.text(l10n.statsEmpty), findsNothing);

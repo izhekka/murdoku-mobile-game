@@ -461,7 +461,8 @@ class _GameScreenState extends ConsumerState<GameScreen>
         .showSnackBar(SnackBar(content: Text(l10n.alibi(names.nom(accused)))));
   }
 
-  /// Records the win, shows the victory dialog, then returns home.
+  /// Records the win and shows the victory dialog; Done closes it and the
+  /// game screen stays so the player can review the solution (issue 132).
   Future<void> _recordVictory(GameState won) async {
     unawaited(
       ref
@@ -483,7 +484,6 @@ class _GameScreenState extends ConsumerState<GameScreen>
         wrongAccusations: won.wrongAccusations,
       ),
     );
-    if (mounted) context.go('/');
   }
 
   void _showHintSheet(AppLocalizations l10n, int hintsLeft) {
@@ -529,6 +529,16 @@ class _GameScreenState extends ConsumerState<GameScreen>
   }
 
   Future<void> _confirmQuit(AppLocalizations l10n) async {
+    // A finished game (won/revealed) has no save left to lose — both paths
+    // clear it — so the "your progress will be lost" warning is false there
+    // (issue 132): exit directly, no confirmation. Play and no-active-case
+    // keep today's confirmed flow.
+    final state = ref.read(gameControllerProvider);
+    if (state != null && state.phase != GamePhase.playing) {
+      ref.read(gameControllerProvider.notifier).quit();
+      context.go('/');
+      return;
+    }
     final confirmed = await showConfirmDialog(
       context,
       title: l10n.quitConfirmTitle,
