@@ -96,18 +96,18 @@ CaseData fixture() {
 
 void main() {
   test('difficulty extension values match the spec table', () {
-    // Issue #93 interim sizing: easy 5x5, standard 7x7; hard stays 7x7 in
-    // this landing (9x9 deferred to #98).
+    // Issue #93 sizing: easy 5x5, standard 7x7; hard moved to 9x9 in #98.
     expect(Difficulty.easy.gridSize, 5);
     expect(Difficulty.standard.gridSize, 7);
-    expect(Difficulty.hard.gridSize, 7);
+    expect(Difficulty.hard.gridSize, 9);
     // Issue 125 budget: round(g*g/3) + level*level.
     expect(Difficulty.easy.minClues, 6);
     expect(Difficulty.standard.minClues, 9);
-    expect(Difficulty.hard.minClues, 10);
+    // Issue #98 knob row for the 9x9 board: 12-20 clues.
+    expect(Difficulty.hard.minClues, 12);
     expect(Difficulty.easy.maxClues, 9);
     expect(Difficulty.standard.maxClues, 15);
-    expect(Difficulty.hard.maxClues, 14);
+    expect(Difficulty.hard.maxClues, 20);
     expect(Difficulty.easy.maxNegatedClues, 0);
     // Issue #118 retune pass: standard's negated cap 1 -> 3 (see models).
     expect(Difficulty.standard.maxNegatedClues, 3);
@@ -126,13 +126,13 @@ void main() {
     // Issue 125: objectCount = round(g*g/3) + level*level, seats ~1/3.
     expect(Difficulty.easy.objectCount, 8);
     expect(Difficulty.standard.objectCount, 17);
-    expect(Difficulty.hard.objectCount, 20);
+    expect(Difficulty.hard.objectCount, 31);
     expect(Difficulty.easy.occupiableCount, 3);
     expect(Difficulty.easy.blockingCount, 5);
     expect(Difficulty.standard.occupiableCount, 6);
     expect(Difficulty.standard.blockingCount, 11);
-    expect(Difficulty.hard.occupiableCount, 7);
-    expect(Difficulty.hard.blockingCount, 13);
+    expect(Difficulty.hard.occupiableCount, 10);
+    expect(Difficulty.hard.blockingCount, 21);
   });
 
   test('canGroup: table, bookshelf, sofa, plant only', () {

@@ -6,13 +6,15 @@ import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
 
-/// Issue 129: over seeds 0..300 both new kinds ship on every level that can
-/// carry them, and every case keeps exactly one solution.
+/// Issue 129: over seeds 0..150 per level (issue #98 pins every generator
+/// battery leg at 0..150 — a 9×9 hard case takes about 0.8 s) both new kinds
+/// ship on every level that can carry them, and every case keeps exactly one
+/// solution.
 void main() {
   for (final d in Difficulty.values) {
-    test('$d seeds 0..300 ship corner and alone cards, all unique', () {
+    test('$d seeds 0..150 ship corner and alone cards, all unique', () {
       final seen = <String>{};
-      for (var seed = 0; seed <= 300; seed++) {
+      for (var seed = 0; seed <= 150; seed++) {
         final CaseData c;
         try {
           c = generateCase(difficulty: d, seed: seed);

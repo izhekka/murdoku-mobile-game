@@ -6,10 +6,12 @@ import 'package:murdoku/domain/deducer.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 
-/// Issue 130 / ADR 0021: on seeds 0..300 every shipped standard and hard
-/// case keeps at least [minVictimRoomReach] guests able to reach the
-/// victim's room after the singles pass, never places the murderer there,
-/// and ships at most one InLine/SameRow/SameCol card (easy: cap only).
+/// Issue 130 / ADR 0021: on seeds 0..150 per level (issue #98 pins every
+/// generator battery leg at 0..150 — a 9×9 case takes about 0.8 s) every
+/// shipped standard and hard case keeps at least [minVictimRoomReach]
+/// guests able to reach the victim's room after the singles pass, never
+/// places the murderer there, and ships at most one InLine/SameRow/SameCol
+/// card (easy: cap only).
 ({int reach, bool murdererPlaced, int placed}) _measure(CaseData c) {
   final pass = Deducer(
     gridSize: c.gridSize,
@@ -32,8 +34,8 @@ import 'package:murdoku/domain/models.dart';
 
 void main() {
   for (final d in Difficulty.values) {
-    test('${d.name} seeds 0..300: candidate gate and positional cap', () {
-      for (var s = 0; s <= 300; s++) {
+    test('${d.name} seeds 0..150: candidate gate and positional cap', () {
+      for (var s = 0; s <= 150; s++) {
         final c = generateCase(difficulty: d, seed: s);
         final m = _measure(c);
         expect(overPositionalCap(c.clues), isFalse, reason: '${d.name} $s');

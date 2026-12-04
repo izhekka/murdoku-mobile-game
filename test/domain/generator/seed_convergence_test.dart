@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 
+import '../../support/generated_case.dart';
+
 /// Pins the attempt-seed mapping of [generateCase]: each attempt derives its
 /// rng seed from `(requested seed, attempt index)` (splitmix64 stream step +
 /// finalizer), so failure basins measured under the old sequential mapping
@@ -64,6 +66,11 @@ import 'package:murdoku/domain/models.dart';
 /// table regenerates; seeds 0..60 converge, no exhausts.
 /// Re-measured 2026-12-03 for issue #130 (generator tag 16): the whole
 /// table regenerates; seeds 0..60 converge, no exhausts.
+/// Re-measured 2026-12-04 for issue #98 (hard boards at 9×9 with fresh
+/// layouts per widening window — generator tag 17): the hard column
+/// regenerates, the easy and standard columns are byte-identical; seeds
+/// 0..60 converge with no exhausts. The pins share one generated case per
+/// seed ([generatedCase]): four full passes no longer fit a run.
 const _convergence = {
   'easy': {
     0: 0,
@@ -192,67 +199,67 @@ const _convergence = {
     60: 408308651,
   },
   'hard': {
-    0: 1867839427,
-    1: 1220973772,
-    2: 1907894934,
-    3: 241221524,
-    4: 1268297776,
-    5: 92249545,
-    6: 814020907,
-    7: 1951946759,
-    8: 1293294318,
-    9: 1079005440,
-    10: 405924992,
-    11: 1963219396,
-    12: 2126205630,
-    13: 1918113490,
-    14: 905852992,
-    15: 505061665,
-    16: 1660602566,
-    17: 1980926235,
-    18: 1864157432,
-    19: 621892677,
-    20: 189152119,
-    21: 2024949585,
-    22: 914179662,
-    23: 1511042744,
-    24: 1151853959,
-    25: 1740494501,
-    26: 606656089,
-    27: 8822847,
-    28: 1851041387,
-    29: 2059853294,
-    30: 1746939693,
-    31: 785075486,
-    32: 149928779,
-    33: 166287934,
-    34: 773355877,
-    35: 49407564,
-    36: 1781178119,
-    37: 2012879274,
-    38: 1655644411,
-    39: 1958818957,
-    40: 1479729084,
-    41: 1654218883,
-    42: 1935587957,
-    43: 1990070334,
-    44: 170395100,
-    45: 1036788295,
-    46: 476692272,
-    47: 1177696270,
-    48: 952627556,
-    49: 1621693872,
-    50: 1668356520,
-    51: 977653801,
-    52: 879290173,
-    53: 1975876374,
-    54: 667004475,
-    55: 1226783492,
-    56: 1181177264,
-    57: 236963908,
-    58: 555141783,
-    59: 286696079,
-    60: 295270247,
+    0: 1031934747,
+    1: 1359066553,
+    2: 1342404883,
+    3: 1662265584,
+    4: 1859988176,
+    5: 1151972159,
+    6: 1829402892,
+    7: 773940442,
+    8: 283206358,
+    9: 1973378983,
+    10: 1562659162,
+    11: 237780177,
+    12: 979052350,
+    13: 284037924,
+    14: 1307890595,
+    15: 2105830605,
+    16: 659637260,
+    17: 1866876744,
+    18: 37454149,
+    19: 1144593597,
+    20: 1183531372,
+    21: 470594949,
+    22: 310608702,
+    23: 405045904,
+    24: 830005271,
+    25: 1751307979,
+    26: 1472083103,
+    27: 1853404254,
+    28: 1574073911,
+    29: 1406483066,
+    30: 772718594,
+    31: 217452796,
+    32: 383906305,
+    33: 881281413,
+    34: 138505899,
+    35: 1077301330,
+    36: 95965773,
+    37: 354421652,
+    38: 1652129367,
+    39: 1949270830,
+    40: 1517861961,
+    41: 623007262,
+    42: 223012305,
+    43: 896927547,
+    44: 1309822161,
+    45: 65798023,
+    46: 2040545405,
+    47: 1572396041,
+    48: 1705646018,
+    49: 664834014,
+    50: 995377258,
+    51: 230496008,
+    52: 1802605066,
+    53: 1983198390,
+    54: 818264924,
+    55: 1282321578,
+    56: 815697140,
+    57: 62690744,
+    58: 96820646,
+    59: 38247358,
+    60: 1021941654,
   },
 };
 
@@ -262,7 +269,7 @@ void main() {
       final difficulty = DifficultyX.fromName(entry.key);
       final diverging = entry.value;
       for (var seed = 0; seed <= 60; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+        final c = generatedCase(difficulty, seed);
         expect(
           // Full table coverage: a missing entry fails here (the derived
           // mapping never stores the requested seed itself, so `?? seed`
@@ -285,7 +292,7 @@ void main() {
       final stored = <int>{};
       final jsons = <String>{};
       for (var seed = 0; seed <= 5; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+        final c = generatedCase(difficulty, seed);
         stored.add(c.seed);
         jsons.add(jsonEncode(c.toJson()));
       }
@@ -310,8 +317,8 @@ void main() {
       for (final entry in _convergence.entries) {
         final difficulty = DifficultyX.fromName(entry.key);
         for (var seed = 1; seed <= 59; seed++) {
-          final a = generateCase(difficulty: difficulty, seed: seed);
-          final b = generateCase(difficulty: difficulty, seed: seed + 1);
+          final a = generatedCase(difficulty, seed);
+          final b = generatedCase(difficulty, seed + 1);
           expect(
             a.seed == b.seed,
             isFalse,
@@ -333,7 +340,7 @@ void main() {
       final stored = <int>{};
       final contents = <String>{};
       for (var seed = 1; seed <= 60; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+        final c = generatedCase(difficulty, seed);
         final json = c.toJson()..remove('seed');
         if (stored.add(c.seed)) contents.add(jsonEncode(json));
       }

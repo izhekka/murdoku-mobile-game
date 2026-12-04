@@ -19,30 +19,32 @@ Pos posFromJson(List<dynamic> json) =>
 enum Difficulty { easy, standard, hard }
 
 extension DifficultyX on Difficulty {
-  /// Issue #93 board knob — easy 5, standard 7. Hard stays 7 in the interim
-  /// configuration (owner split decision 2026-11-27); the 9×9 hard leg is
-  /// deferred to issue #98. [CaseData.gridSize] does NOT derive from this:
-  /// it reads the case's STORED grid size (issue #118), falling back to
-  /// `rooms.length` for pre-#118 saves, so a save renders on its own grid.
+  /// Board size — easy 5, standard 7 (issue #93), hard 9 (issue #98).
+  /// [CaseData.gridSize] does NOT derive from this: it reads the case's
+  /// STORED grid size (issue #118), falling back to `rooms.length` for
+  /// pre-#118 saves, so a save renders on its own grid.
   int get gridSize => switch (this) {
     Difficulty.easy => 5,
     Difficulty.standard => 7,
-    Difficulty.hard => 7,
+    Difficulty.hard => 9,
   };
 
   /// Total furniture items (issue 125): about a third of the map's cells
   /// plus a small bonus for harder levels, `round(gridSize² / 3) + level²`
-  /// (level 0/1/2 = easy/standard/hard) — easy 8, standard 17, hard 20.
+  /// (level 0/1/2 = easy/standard/hard) — easy 8, standard 17, hard 31.
   int get objectCount => (gridSize * gridSize / 3).round() + index * index;
+
+  /// Clue window per case. Hard 12–20: the issue #98 row for the 9×9 board
+  /// (a 9×9 set needs more cards than the 7×7 one).
   int get minClues => switch (this) {
     Difficulty.easy => 6,
     Difficulty.standard => 9,
-    Difficulty.hard => 10,
+    Difficulty.hard => 12,
   };
   int get maxClues => switch (this) {
     Difficulty.easy => 9,
     Difficulty.standard => 15,
-    Difficulty.hard => 14,
+    Difficulty.hard => 20,
   };
 
   /// Negated clue variants allowed per generated case (issue #10). Standard
@@ -66,8 +68,8 @@ extension DifficultyX on Difficulty {
 }
 
 /// Room-count bounds per grid size (issue #118): 5×5 cases stay at exactly
-/// 4 rooms; 7×7 draws 4–5; the parked 9×9 leg inherits 4–6. Caps bind to the
-/// GRID size, not the difficulty, so any board size reuses them unchanged.
+/// 4 rooms; 7×7 draws 4–5; 9×9 draws 4–6. Caps bind to the GRID size, not
+/// the difficulty, so any board size reuses them unchanged.
 (int, int) roomCountRange(int gridSize) => switch (gridSize) {
   5 => (4, 4),
   7 => (4, 5),
@@ -158,7 +160,13 @@ class RoomDef {
   final List<Pos> cells; // orthogonally contiguous, disjoint
   final int poolIndex; // index into the localized room pools; -1 = use name
 
-  bool contains(Pos p) => cells.contains(p);
+  /// The cells as a set, built once per instance (the constructor stays
+  /// const, so the set cannot be a field): [contains] runs inside the room
+  /// lookup on every clue evaluation of every solve, and the linear scan of
+  /// the cell list was a large share of a 9×9 attempt (issue #98).
+  static final _cellSets = Expando<Set<Pos>>();
+
+  bool contains(Pos p) => (_cellSets[this] ??= Set.of(cells)).contains(p);
 
   @override
   bool operator ==(Object other) =>
@@ -280,6 +288,11 @@ sealed class Clue {
 
   String get typeName;
 
+  /// The target of the target-bearing kinds (SameRow, SameCol,
+  /// DirectionClue, Beside, SameRoomAs); null elsewhere. Their `targetId`
+  /// fields override this getter.
+  String? get targetId => null;
+
   Map<String, Object?> toJson() => {
     'type': typeName,
     'suspectId': suspectId,
@@ -321,6 +334,7 @@ class SameRow extends Clue {
     required super.negated,
   });
 
+  @override
   final String targetId;
 
   @override
@@ -348,6 +362,7 @@ class SameCol extends Clue {
     required super.negated,
   });
 
+  @override
   final String targetId;
 
   @override
@@ -376,6 +391,7 @@ class DirectionClue extends Clue {
     required super.negated,
   });
 
+  @override
   final String targetId;
   final Direction direction;
 
@@ -410,6 +426,7 @@ class Beside extends Clue {
     required super.negated,
   });
 
+  @override
   final String targetId;
 
   @override
@@ -551,6 +568,7 @@ class SameRoomAs extends Clue {
     required super.negated,
   });
 
+  @override
   final String targetId;
 
   @override

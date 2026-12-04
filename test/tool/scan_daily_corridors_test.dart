@@ -6,10 +6,10 @@ import '../../tool/scan_daily_corridors.dart';
 
 void main() {
   group('parseArgs', () {
-    test('defaults to the 2019-2060 sweep (#71)', () {
+    test('defaults to the 2019-2036 sweep (#71, bounded by #98)', () {
       final parsed = parseArgs(const []);
       expect(parsed!.from, 2019);
-      expect(parsed.to, 2060);
+      expect(parsed.to, 2036);
       expect(parsed.all, isFalse);
     });
 
@@ -20,10 +20,10 @@ void main() {
       expect(parseArgs(const ['2031', '--all'])!.all, isTrue);
       // A flag-only invocation keeps the default sweep.
       expect(parseArgs(const ['--all'])!.from, 2019);
-      expect(parseArgs(const ['--all'])!.to, 2060);
-      // A lone year narrows within the default sweep: the end stays 2060
+      expect(parseArgs(const ['--all'])!.to, 2036);
+      // A lone year narrows within the default sweep: the end stays 2036
       // (the probe_convergence mode-only convention).
-      expect(parseArgs(const ['2031'])!.to, 2060);
+      expect(parseArgs(const ['2031'])!.to, 2036);
     });
 
     test('rejects malformed usage (#71)', () {

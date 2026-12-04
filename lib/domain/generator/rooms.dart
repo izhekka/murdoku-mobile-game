@@ -62,12 +62,11 @@ bool _hasBlockAt(Set<Pos> set, Pos a) =>
     set.contains((row: a.row + 1, col: a.col + 1));
 
 /// True when [p] lies in some 2×2 block fully inside [set].
-bool _inBlock(Set<Pos> set, Pos p) => [
-  (0, 0),
-  (1, 0),
-  (0, 1),
-  (1, 1),
-].any((d) => _hasBlockAt(set, (row: p.row - d.$1, col: p.col - d.$2)));
+bool _inBlock(Set<Pos> set, Pos p) =>
+    _hasBlockAt(set, (row: p.row - 1, col: p.col - 1)) ||
+    _hasBlockAt(set, (row: p.row - 1, col: p.col)) ||
+    _hasBlockAt(set, (row: p.row, col: p.col - 1)) ||
+    _hasBlockAt(set, p);
 
 /// True when [cells] is neither a rectangle nor a rectangle with one cell
 /// added or removed: pure L and T shapes land here (and are made rarer).
@@ -118,7 +117,7 @@ List<RoomDef> _layout(int g, int roomCount, Random rng) {
         for (var c = rects[i].$2; c < rects[i].$2 + rects[i].$4; c++)
           (row: r, col: c): i,
   };
-  _notch(roomCount, owner, rng);
+  _notch(g, roomCount, owner, rng);
   return [
     for (var i = 0; i < roomCount; i++)
       RoomDef(id: 'r$i', name: 'r$i', cells: _cellsOf(owner, i).toList()),
@@ -215,32 +214,126 @@ Set<Pos> _cellsOf(Map<Pos, int> owner, int i) => {
 int _side(Map<Pos, int> owner) => sqrt(owner.length).round();
 
 /// True while the largest room exceeds twice the smallest.
-bool _uneven(int roomCount, Map<Pos, int> owner) {
-  final n = [for (var i = 0; i < roomCount; i++) _cellsOf(owner, i).length];
-  return n.reduce(max) > 2 * n.reduce(min);
-}
+bool _uneven(List<int> sizes) => sizes.reduce(max) > 2 * sizes.reduce(min);
 
 /// While the largest room exceeds twice the smallest, moves single cells
 /// from a larger to a smaller neighbouring room (corner notches), keeping
-/// both rooms connected and passing [passesShapeRule].
-void _notch(int roomCount, Map<Pos, int> owner, Random rng) {
-  final cells = owner.keys.toList();
-  for (var step = 0; step < 200 && _uneven(roomCount, owner); step++) {
-    final cell = cells[rng.nextInt(cells.length)];
-    final (dr, dc) = _directions[rng.nextInt(4)];
-    _tryMove(owner, cell, (row: cell.row + dr, col: cell.col + dc));
+/// both rooms connected and passing [passesShapeRule]. [sizes] and the
+/// cells per room follow every landed move (issue #98: rescanning the grid
+/// for both rooms on every proposal was most of a 9×9 layout's cost).
+///
+/// 9×9 (issue #98): the proposal is a boundary cell of the largest room
+/// towards a room at least two cells smaller — the move [_tryMove] accepts
+/// on size alone. The random proposal needs hundreds of tries per layout
+/// there, and 76 % of its steps landed in layouts that ended uneven anyway.
+/// 5×5 and 7×7 keep the random walk so their pinned output does not move.
+void _notch(int g, int roomCount, Map<Pos, int> owner, Random rng) {
+  final cells = [for (var i = 0; i < roomCount; i++) _cellsOf(owner, i)];
+  final sizes = [for (final room in cells) room.length];
+  if (g == 9) {
+    _notchFromLargest(owner, sizes, cells, rng);
+  } else {
+    _notchAtRandom(owner, sizes, cells, rng);
   }
 }
 
+/// The random walk: any cell, any direction, 200 tries at most.
+void _notchAtRandom(
+  Map<Pos, int> owner,
+  List<int> sizes,
+  List<Set<Pos>> cells,
+  Random rng,
+) {
+  final grid = owner.keys.toList();
+  for (var step = 0; step < 200 && _uneven(sizes); step++) {
+    final cell = grid[rng.nextInt(grid.length)];
+    final (dr, dc) = _directions[rng.nextInt(4)];
+    _tryMove(
+      owner,
+      cell,
+      (row: cell.row + dr, col: cell.col + dc),
+      sizes,
+      cells,
+    );
+  }
+}
+
+/// The 9×9 walk. A move [_tryMove] refuses stays refused until the layout
+/// changes, so it leaves the proposal list instead of being proposed again;
+/// when every move out of the largest room is refused, the layout cannot
+/// even out and the walk ends instead of spending its 200 tries.
+void _notchFromLargest(
+  Map<Pos, int> owner,
+  List<int> sizes,
+  List<Set<Pos>> cells,
+  Random rng,
+) {
+  final grid = owner.keys.toList();
+  var moves = _notchMoves(grid, owner, sizes, _largest(sizes));
+  for (var step = 0; step < 200 && _uneven(sizes); step++) {
+    if (moves.isEmpty) break;
+    final move = moves[rng.nextInt(moves.length)];
+    if (_tryMove(owner, move.$1, move.$2, sizes, cells)) {
+      moves = _notchMoves(grid, owner, sizes, _largest(sizes));
+    } else {
+      moves.remove(move);
+    }
+  }
+}
+
+int _largest(List<int> sizes) => sizes.indexOf(sizes.reduce(max));
+
+/// Every move from room [largest] into a neighbouring room at least two
+/// cells smaller.
+List<(Pos, Pos)> _notchMoves(
+  List<Pos> grid,
+  Map<Pos, int> owner,
+  List<int> sizes,
+  int largest,
+) => [
+  for (final cell in grid)
+    if (owner[cell] == largest)
+      for (final d in _directions)
+        if (_smallerRoom(cell, d, owner, sizes, largest) case final to?)
+          (cell, to),
+];
+
+/// The neighbour of [cell] towards [d] when it lies in a room at least two
+/// cells smaller than [largest]; null otherwise.
+Pos? _smallerRoom(
+  Pos cell,
+  (int, int) d,
+  Map<Pos, int> owner,
+  List<int> sizes,
+  int largest,
+) {
+  final to = (row: cell.row + d.$1, col: cell.col + d.$2);
+  final room = owner[to];
+  return room != null && sizes[room] <= sizes[largest] - 2 ? to : null;
+}
+
 /// Gives [cell] to the room owning [neighbour] when the move keeps both
-/// rooms valid and the donor larger.
-void _tryMove(Map<Pos, int> owner, Pos cell, Pos neighbour) {
+/// rooms valid and the donor larger; [sizes] and [cells] follow a landed
+/// move. True when the move landed.
+bool _tryMove(
+  Map<Pos, int> owner,
+  Pos cell,
+  Pos neighbour,
+  List<int> sizes,
+  List<Set<Pos>> cells,
+) {
   final to = owner[neighbour];
   final from = owner[cell]!;
-  if (to == null || to == from) return;
-  final newFrom = _cellsOf(owner, from).difference({cell});
-  final newTo = _cellsOf(owner, to).union({cell});
-  if (_moveOk(newFrom, newTo)) owner[cell] = to;
+  if (to == null || to == from) return false;
+  final newFrom = {...cells[from]}..remove(cell);
+  final newTo = {...cells[to], cell};
+  if (!_moveOk(newFrom, newTo)) return false;
+  owner[cell] = to;
+  sizes[from]--;
+  sizes[to]++;
+  cells[from] = newFrom;
+  cells[to] = newTo;
+  return true;
 }
 
 /// A move is fine when the donor stays at least as large and both rooms

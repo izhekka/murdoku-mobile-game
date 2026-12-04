@@ -203,73 +203,108 @@ bool _seatAtTable(_Board b, ObjectKind kind, Random rng) {
 }
 
 /// Puts one copy on the best cell of [room]: next to its own kind first,
-/// then on an edge. False when no cell qualifies.
+/// then on an edge. False when no cell qualifies. A cell that cannot
+/// outscore the best so far is never tested (a tie keeps the earlier cell,
+/// like the reduce it replaces): the test ends in a room walk, and testing
+/// every cell of the room per copy was a fifth of a 9×9 attempt (issue #98).
 bool _putBest(_Board b, RoomDef room, ObjectKind kind, bool seat, Random rng) {
   final cells = [...room.cells]..shuffle(rng);
-  final fit = cells.where((c) => b.fits(c, kind, seat));
-  if (fit.isEmpty) return false;
-  b.add(
-    kind,
-    fit.reduce((x, y) => b.score(y, kind) > b.score(x, kind) ? y : x),
-    seat,
-  );
+  Pos? best;
+  var bestScore = -1;
+  for (final cell in cells) {
+    final score = b.score(cell, kind);
+    if (score <= bestScore) continue;
+    if (b.fits(cell, kind, seat)) {
+      best = cell;
+      bestScore = score;
+    }
+  }
+  if (best == null) return false;
+  b.add(kind, best, seat);
   return true;
 }
 
-/// Mutable placement state for one [buildFurniture] call.
+/// Mutable placement state for one [buildFurniture] call. The per-cell
+/// facts ([around], [roomAt]) are built once; the item counts move with
+/// [add]. Issue #98: every cell of a room is tested per copy, and scanning
+/// the object list in each test was most of a 9×9 attempt's cost.
 class _Board {
   _Board(this.g, this.rooms, this.guests, this.victim)
     : roomAt = {
         for (final r in rooms)
           for (final c in r.cells) c: r,
-      };
+      },
+      _blockedInRow = List<int>.filled(g, 0),
+      _blockedInCol = List<int>.filled(g, 0) {
+    for (final room in rooms) {
+      items.add(0);
+      for (final cell in room.cells) {
+        around[cell] = [
+          (row: cell.row - 1, col: cell.col),
+          (row: cell.row + 1, col: cell.col),
+          (row: cell.row, col: cell.col - 1),
+          (row: cell.row, col: cell.col + 1),
+        ].where(room.contains).toList();
+      }
+    }
+  }
 
   final int g;
   final List<RoomDef> rooms;
   final Set<Pos> guests;
   final Pos victim;
   final Map<Pos, RoomDef> roomAt;
+
+  /// Same-room orthogonal neighbours per cell, in the fixed order of the
+  /// original neighbour list.
+  final Map<Pos, List<Pos>> around = {};
+
+  /// The object standing on each used cell.
+  final Map<Pos, ObjectDef> objectAt = {};
+
+  /// Objects per room, indexed like [rooms].
+  final List<int> items = [];
+
   final objects = <ObjectDef>[];
   final _used = <Pos>{};
   final _blocked = <Pos>{};
+  final List<int> _blockedInRow;
+  final List<int> _blockedInCol;
 
   void add(ObjectKind kind, Pos at, bool seat) {
-    objects.add(
-      ObjectDef(
-        id: 'o${objects.length}',
-        kind: kind,
-        pos: at,
-        occupiable: seat,
-      ),
+    final object = ObjectDef(
+      id: 'o${objects.length}',
+      kind: kind,
+      pos: at,
+      occupiable: seat,
     );
+    objects.add(object);
+    objectAt[at] = object;
+    items[rooms.indexOf(roomAt[at]!)]++;
     _used.add(at);
-    if (!seat) _blocked.add(at);
+    if (!seat) {
+      _blocked.add(at);
+      _blockedInRow[at.row]++;
+      _blockedInCol[at.col]++;
+    }
   }
 
-  Iterable<Pos> neighbours(Pos p) => [
-    (row: p.row - 1, col: p.col),
-    (row: p.row + 1, col: p.col),
-    (row: p.row, col: p.col - 1),
-    (row: p.row, col: p.col + 1),
-  ].where(roomAt.containsKey).where((n) => roomAt[n] == roomAt[p]);
+  Iterable<Pos> neighbours(Pos p) => around[p] ?? const [];
 
   bool onEdge(Pos p) => neighbours(p).length < 4;
 
   bool beside(Pos p, ObjectKind kind) =>
-      neighbours(p)
-          .any((n) => objects.any((o) => o.pos == n && o.kind == kind));
+      neighbours(p).any((n) => objectAt[n]?.kind == kind);
 
   int seatsAt(Pos table) =>
-      neighbours(table)
-          .where((n) => objects.any((o) => o.pos == n && o.occupiable))
-          .length;
+      neighbours(table).where((n) => objectAt[n]?.occupiable ?? false).length;
 
   /// True when [r] can take [n] more items under the fill cap.
   bool room(RoomDef r, int n) => _items(r) + n <= r.cells.length * _maxFill;
 
   double fill(RoomDef r) => _items(r) / r.cells.length;
 
-  int _items(RoomDef r) => objects.where((o) => r.contains(o.pos)).length;
+  int _items(RoomDef r) => items[rooms.indexOf(r)];
 
   bool _roomHasSpace(Pos p) {
     final r = roomAt[p]!;
@@ -284,11 +319,9 @@ class _Board {
       !_tableFull(p);
 
   /// True when a table beside [p] already has two seats.
-  bool _tableFull(Pos p) => neighbours(p).any(
-    (n) =>
-        objects.any((o) => o.pos == n && o.kind == ObjectKind.table) &&
-        seatsAt(n) >= 2,
-  );
+  bool _tableFull(Pos p) =>
+      neighbours(p)
+          .any((n) => objectAt[n]?.kind == ObjectKind.table && seatsAt(n) >= 2);
 
   bool fits(Pos p, ObjectKind kind, bool seat) =>
       seat ? canSeat(p) : canBlock(p, kind);
@@ -306,8 +339,8 @@ class _Board {
       canSeat(p) && !guests.contains(p) && (onEdge(p) || beside(p, kind));
 
   bool _linesStayOpen(Pos p) =>
-      g - _blocked.where((q) => q.row == p.row).length - 1 >= _minFreeLine &&
-      g - _blocked.where((q) => q.col == p.col).length - 1 >= _minFreeLine;
+      g - _blockedInRow[p.row] - 1 >= _minFreeLine &&
+      g - _blockedInCol[p.col] - 1 >= _minFreeLine;
 
   /// True when the room's free cells stay one piece with [extra] blocked.
   bool _staysConnected(RoomDef room, Pos extra) {

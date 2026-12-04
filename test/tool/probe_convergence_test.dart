@@ -49,10 +49,12 @@ void main() {
       // 3-6 repeated kinds): hard/60 moved; easy/standard stand.
       // Re-measured 2026-11-30 for issue #118 (room capacity re-pin):
       // all four values moved with the pipeline/engine/retune change.
+      // Re-measured 2026-12-04 for issue #98 (hard boards at 9x9, tag 17):
+      // hard/60 moved; easy/standard stand.
       expect(mapping['easy']![0], 0);
       expect(mapping['easy']![4], 1050790917);
       expect(mapping['standard']![4], 631155512);
-      expect(mapping['hard']![60], 295270247);
+      expect(mapping['hard']![60], 1021941654);
     });
 
     test('no pinned exhaust seam remains in the measured range (#62)', () {
@@ -64,7 +66,7 @@ void main() {
       // 0 — the attempt-0 derivation is difficulty-independent — while
       // hard/111 dropped it and landed on a later derived attempt).
       final at111 = measureMapping(start: 111, end: 111);
-      expect(at111['hard']![111], 27671076); // issue #129 re-measure
+      expect(at111['hard']![111], 1929240193); // issue #98 re-measure
       expect(at111['easy']![111], 153551689);
     });
   });
@@ -195,14 +197,16 @@ void main() {
       // for issue #116 (ADR 0012 map-aware skips — the hard/112 value);
       // again 2026-11-30 for issue #117 (ADR 0013 possible-room closure,
       // generator tag 8 — all three values regenerate); again 2026-12-02 for
-      // issue #123 (ADR 0018 compact rooms, tag 12); again 2026-12-03 for issue #129 (tag 15).
+      // issue #123 (ADR 0018 compact rooms, tag 12); again 2026-12-03 for issue #129 (tag 15);
+      // again 2026-12-04 for issue #98 (hard boards at 9x9, tag 17 — the
+      // hard value).
       expect(
         digestOf(generateCase(difficulty: Difficulty.easy, seed: 1)),
         'b79c2f38f32b8374',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.hard, seed: 112)),
-        '7e7f6128dfeb4c0f',
+        '6f5a18d5ba36cec7',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.standard, seed: 20261119)),

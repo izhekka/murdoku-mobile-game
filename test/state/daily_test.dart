@@ -86,31 +86,26 @@ void main() {
     addTearDown(container.dispose);
     final notifier = container.read(gameControllerProvider.notifier);
 
-    // Evidence re-measured 2026-11-30 (issue #118 room capacity, generator
-    // tag 7) and again the same day (issue #117 ADR 0013 possible-room
-    // closure, generator tag 8): both former corridor date-seeds still
-    // generate in window 0 and the stored seeds are unchanged
-    // (933139392 / 2018002810), so the daily start needs no recovery for
-    // these dates — the ADR 0013 skips move shipped cards, not the
-    // attempt-to-success outcome. The 2031 corridor found on 2026-11-28
-    // (2031-10-23) stays dissolved: it still generates bare in window 0
-    // (stored seed 1024217704). The full 2019–2060 corridor sweep
-    // re-measured the same day in year slices: 131 corridor dates, all
-    // recovered, none unrecovered (36/26/31/38 across the four slices).
-    // Re-measured 2026-12-01 (issue #119, tag 9): 2031-09-28 now stores
-    // 1243490650; 2047-04-01 stores 1884598929. dailySeedFor itself is untouched.
-    // Re-measured 2026-12-02 (issue #121, tag 10): 514162401 and 55730690.
-    // Re-measured 2026-12-02 (issue #123, tag 12): 1243490650 and 594804439.
-    // Re-measured 2026-12-02 (issue #129, tag 15): see the expectations.
+    // Both former corridor date-seeds still generate in window 0, so the
+    // daily start needs no recovery for these dates. Bounded window (issue
+    // #98 owner amendment 2026-12-04: 2019–2036, not 2019–2060 — the
+    // far-future tail protects nothing reachable in the product's
+    // lifetime): the year lanes 2019..2036 re-measured on generator tag 17
+    // scan 6,575 dates with corridor=0, unrecovered=0 — every former
+    // corridor date now generates bare in window 0.
+    // Re-measured 2026-12-04 for the tag-17 hard 9×9 landing:
+    // 2031-09-28 stores 1228025466; 2031-10-23 (the corridor found
+    // 2026-11-28, re-pinned into the bounded window) stores 551753021.
+    // dailySeedFor itself is untouched.
     final first = <String, int>{};
-    for (final date in const ['2031-09-28', '2047-04-01']) {
+    for (final date in const ['2031-09-28', '2031-10-23']) {
       final bare = generateCase(
         difficulty: Difficulty.standard,
         seed: dailySeedFor(parseUtcDate(date)),
       );
       expect(
         bare.seed,
-        date == '2031-09-28' ? 1228025466 : 1788759119,
+        date == '2031-09-28' ? 1228025466 : 551753021,
         reason: '$date must generate in window 0 (former corridor date)',
       );
       first[date] = bare.seed;

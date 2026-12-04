@@ -4,17 +4,34 @@ import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
 
+import '../../support/generated_case.dart';
+
 /// Issue #106: every generated case must be verified solvable by a human
-/// chain of deductions. 100-seed sweep per difficulty, mirroring
-/// leak_filter_test.dart: the shipped clue set fully solves under the
+/// chain of deductions. 50-seed sweep per difficulty (issue #98: a 9×9 hard
+/// case takes ~0.8 s to generate and chain-solve, and the file was the
+/// quality gate's slowest): the shipped clue set fully solves under the
 /// difficulty's tier, the trace places all guests on the stored solution,
 /// uniqueness still holds (soundness cross-check), easy solves tier-1-only,
-/// and the unchanged difficulty knobs are respected.
+/// and the unchanged difficulty knobs are respected. The generator's own
+/// chain gate still verifies every shipped case in the wider sweeps.
+///
+/// The two sweeps share one generated case per seed ([generatedCase]); the
+/// counter pin runs first because it measures the cases' first generation.
 void main() {
-  test('every generated case solves by a full deduction chain (100 seeds per difficulty, issue #106)', () {
+  test('the final chain gate drops no attempt (seeds 1..50, issue #120)', () {
     for (final difficulty in Difficulty.values) {
-      for (var seed = 1; seed <= 100; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+      final before = chainGateDrops;
+      for (var seed = 1; seed <= 50; seed++) {
+        generatedCase(difficulty, seed);
+      }
+      expect(chainGateDrops, before, reason: '$difficulty dropped attempts');
+    }
+  });
+
+  test('every generated case solves by a full deduction chain (50 seeds per difficulty, issue #106)', () {
+    for (final difficulty in Difficulty.values) {
+      for (var seed = 1; seed <= 50; seed++) {
+        final c = generatedCase(difficulty, seed);
         final g = difficulty.gridSize;
         final ids = c.suspects.map((s) => s.id).toList();
         final reason = '$difficulty seed $seed';
@@ -85,16 +102,6 @@ void main() {
           );
         }
       }
-    }
-  });
-
-  test('the final chain gate drops no attempt (seeds 1..100, issue #120)', () {
-    for (final difficulty in Difficulty.values) {
-      final before = chainGateDrops;
-      for (var seed = 1; seed <= 100; seed++) {
-        generateCase(difficulty: difficulty, seed: seed);
-      }
-      expect(chainGateDrops, before, reason: '$difficulty dropped attempts');
     }
   });
 

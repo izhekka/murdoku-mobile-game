@@ -5,8 +5,9 @@
 /// lands instead.
 ///
 /// Run: `dart run tool/scan_daily_corridors.dart [<yyyy-from> <yyyy-to>] [--all]`
-/// - default sweep: 2019–2060 (15,341 valid UTC dates) at standard
-///   difficulty, ~3–4 minutes as measured;
+/// - default sweep: 2019–2036 (6,575 valid UTC dates — the bounded window
+///   of issue #98's owner amendment 2026-12-04: past ~7 + next ~10 years)
+///   at standard difficulty, ~2 minutes as measured in year lanes;
 /// - default output prints only the corridor rows plus a summary line;
 ///   `--all` prints one row per scanned date;
 /// - usage errors exit 2 — the tool/flutter_test_lock.dart convention.
@@ -113,13 +114,14 @@ List<CorridorOutcome> scanDates(DateTime fromUtc, DateTime toUtc) {
 }
 
 /// Parsed CLI usage: inclusive year range plus the `--all` row-per-date
-/// flag. Zero args default to the 2019–2060 sweep; a lone year narrows
-/// within it (the end stays 2060 — the probe_convergence convention).
+/// flag. Zero args default to the 2019–2036 sweep (issue #98 amendment);
+/// a lone year narrows within it (the end stays 2036 — the
+/// probe_convergence convention).
 /// Returns null on any malformed usage: non-integer or negative year,
 /// inverted range, more than two years, or an unknown flag.
 ({int from, int to, bool all})? parseArgs(List<String> args) {
   var from = 2019;
-  var to = 2060;
+  var to = 2036;
   var all = false;
   final years = <int>[];
   for (final arg in args) {

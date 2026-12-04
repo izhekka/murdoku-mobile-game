@@ -4,7 +4,9 @@ import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
 
-/// Issue #111 clue-mix acceptance sweep: 100 seeds per difficulty must ship
+/// Issue #111 clue-mix acceptance sweep: 50 seeds per difficulty (issue #98:
+/// a 9×9 hard case takes ~0.8 s, and the file was among the quality gate's
+/// slowest) must ship
 /// at most two direction cards of any polarity, only solution-true cards,
 /// exactly one solution, every suspect covered, no positive item card for a
 /// victim's-room item, no negated direction card — and each new object-cell
@@ -94,7 +96,7 @@ void main() {
       // InRoom for the same room are now legal (rooms hold several
       // guests — cross-guest room exclusion is no longer derivable), so
       // no counter pins them to 0; the sweep just lets them ship.
-      for (var seed = 1; seed <= 100; seed++) {
+      for (var seed = 1; seed <= 50; seed++) {
         final c = generateCase(difficulty: difficulty, seed: seed);
         // Issue #118 shape: every shipped case is NEW (rooms below the
         // board size) and the victim's room holds exactly one guest.

@@ -495,7 +495,7 @@ void main() {
     expect(state.phase, GamePhase.playing);
     expect(
       state.caseData.seed,
-      27671076, // re-measured 2026-12-03 for issue #130 (tag 16)
+      1929240193, // re-measured 2026-12-04 for issue #98 (hard 9x9, tag 17)
       reason: 'the former corridor seed now plays its window-0 case',
     );
     expect(

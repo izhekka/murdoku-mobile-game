@@ -186,6 +186,8 @@ class _Env {
     _buildRowStrips();
     _buildColStrips();
     _buildNeighborMasks();
+    _buildKindMasks();
+    _buildCluesAbout();
     _buildInitMask(objects, victimPos);
     _buildCornerMask(rooms);
     victimRow = victimPos.row;
@@ -233,6 +235,18 @@ class _Env {
   late final int victimRow;
   late final int victimCol;
   late final _Mask victimBesideMask;
+
+  /// The unary masks of the item kinds and of the seats (issue #113 type
+  /// reading): built once per case instead of once per application (issue
+  /// #98: a 9×9 generation applied them millions of times).
+  late final Map<ObjectKind, _Mask> cellsOfKind;
+  late final Map<ObjectKind, _Mask> nearOfKind;
+  late final Map<ObjectKind, _Mask> roomsOfKind;
+  late final _Mask seatedMask;
+
+  /// Per suspect index, the clues whose application can change once that
+  /// guest's candidate cells did (issue #98: a probe's first pass).
+  late final List<List<Clue>> cluesAbout;
 
   Pos posOf(int cell) => (row: cell ~/ g, col: cell % g);
 
@@ -319,6 +333,68 @@ class _Env {
     if (r >= 0 && r < g && c >= 0 && c < g) m.set(r * g + c);
   }
 
+  /// The per-kind masks and the seat mask; needs the room and neighbour
+  /// masks.
+  void _buildKindMasks() {
+    cellsOfKind = {};
+    nearOfKind = {};
+    roomsOfKind = {};
+    for (final entry in objectsByKind.entries) {
+      cellsOfKind[entry.key] = _instanceCells(entry.value);
+      nearOfKind[entry.key] = _nearCells(entry.value);
+      roomsOfKind[entry.key] = _roomsOf(entry.value);
+    }
+    seatedMask = _Mask();
+    for (final o in objectById.values) {
+      if (o.occupiable) seatedMask.set(cellOf(o.pos));
+    }
+  }
+
+  /// The union of a kind's instance cells (issue 113).
+  _Mask _instanceCells(List<ObjectDef> instances) {
+    final m = _Mask();
+    for (final obj in instances) {
+      m.set(cellOf(obj.pos));
+    }
+    return m;
+  }
+
+  /// The NearObject neighbourhood of a KIND (issue 113): the union over the
+  /// instances of their same-room orthogonal neighbours — behind a wall is
+  /// not near, and the instance's own cell is not near (that is OnObject).
+  _Mask _nearCells(List<ObjectDef> instances) {
+    final m = _Mask();
+    for (final obj in instances) {
+      final cell = cellOf(obj.pos);
+      final room = cellRoomMask[cell];
+      final nb = neighborMask[cell];
+      m.lo |= nb.lo & room.lo;
+      m.hi |= nb.hi & room.hi;
+    }
+    return m;
+  }
+
+  /// The union of a kind's rooms (ADR 0004).
+  _Mask _roomsOf(List<ObjectDef> instances) {
+    final m = _Mask();
+    for (final obj in instances) {
+      final room = cellRoomMask[cellOf(obj.pos)];
+      m.lo |= room.lo;
+      m.hi |= room.hi;
+    }
+    return m;
+  }
+
+  void _buildCluesAbout() {
+    cluesAbout = [
+      for (var i = 0; i < suspectIds.length; i++)
+        [
+          for (final clue in clues)
+            if (_readsCellsOf(clue, suspectIds[i])) clue,
+        ],
+    ];
+  }
+
   void _buildCornerMask(List<RoomDef> rooms) {
     cornerMask = _Mask();
     for (var i = 0; i < n; i++) {
@@ -378,6 +454,17 @@ typedef _Strips = ({
   List<_Mask> from,
   List<_Mask> to,
 });
+
+/// True when applying [clue] can change once [guest]'s candidate cells did:
+/// his own card, a card naming him as target, or an all-guests kind.
+bool _readsCellsOf(Clue clue, String guest) =>
+    clue.suspectId == guest ||
+    clue is AloneInRoom ||
+    clue is SoleNearObject ||
+    _targetOf(clue) == guest;
+
+/// The target id of the target-bearing kinds; null for the rest.
+String? _targetOf(Clue clue) => clue.targetId;
 
 /// The deduction engine: pure input → trace | null (issue #106). One
 /// instance precomputes its environment once; [filter] and [solve] start
@@ -480,6 +567,25 @@ class Deducer {
     return true;
   }
 
+  /// A uniqueness probe's propagation (issue #98). The hypothesis state is
+  /// a copy of a fixpoint, so its first pass applies only the clues that
+  /// read the hypothesized [guest]; when that moves nothing the hypothesis
+  /// is consistent, else [_propagate] takes over. The rules are the same
+  /// monotone ones, so the fixpoint and every contradiction are those of a
+  /// full first pass.
+  bool _propagateHypothesis(_State s, int guest) =>
+      !_hypothesisPass(s, guest) ? !_dead(s) : _propagate(s);
+
+  /// One pass over the [cluesAbout] the guest, then structural and singles.
+  bool _hypothesisPass(_State s, int guest) {
+    var changed = false;
+    for (final clue in _env.cluesAbout[guest]) {
+      changed = _applyClue(s, clue) || changed;
+    }
+    changed = _applyStructural(s) || changed;
+    return _applySingles(s) || changed;
+  }
+
   // -- clue filters ---------------------------------------------------
 
   /// One full pass over every clue, each applied arc-consistently; true
@@ -528,13 +634,7 @@ class Deducer {
     // some instance of the item's kind — the union of the instances' room
     // masks.
     final kind = _env.objectById[clue.objectId]!.kind;
-    final m = _Mask();
-    for (final obj in _env.objectsByKind[kind]!) {
-      final roomMask = _env.cellRoomMask[_env.cellOf(obj.pos)];
-      m.lo |= roomMask.lo;
-      m.hi |= roomMask.hi;
-    }
-    return _keep(s, si, m, clue.negated);
+    return _keep(s, si, _env.roomsOfKind[kind]!, clue.negated);
   }
 
   /// OnObject keeps the union of the kind's instance cells (issue 113) — a
@@ -544,7 +644,7 @@ class Deducer {
     return _keep(
       s,
       si,
-      _instanceCellsMask(_kindOf(clue.objectId)),
+      _env.cellsOfKind[_kindOf(clue.objectId)]!,
       clue.negated,
     );
   }
@@ -552,7 +652,7 @@ class Deducer {
   /// NearObject keeps the kind's same-room-neighbour union (issue 113).
   bool _nearObjectAnchored(_State s, NearObject clue) {
     final si = _env.indexOf[clue.suspectId]!;
-    return _keep(s, si, _nearMask(_kindOf(clue.objectId)), clue.negated);
+    return _keep(s, si, _env.nearOfKind[_kindOf(clue.objectId)]!, clue.negated);
   }
 
   /// SoleNearObject (positive only, type reading per issue 113): the card's
@@ -566,8 +666,8 @@ class Deducer {
     }
     final si = _env.indexOf[clue.suspectId]!;
     final kind = _kindOf(clue.objectId);
-    final near = _nearMask(kind);
-    final blocked = _instanceCellsMask(kind);
+    final near = _env.nearOfKind[kind]!;
+    final blocked = _env.cellsOfKind[kind]!.copy();
     blocked.lo |= near.lo;
     blocked.hi |= near.hi;
     var changed = _keep(s, si, near, false);
@@ -581,30 +681,6 @@ class Deducer {
   /// The witness object's kind — the anchor every object mask reads
   /// (issue 113: object cards mean the item type).
   ObjectKind _kindOf(String objectId) => _env.objectById[objectId]!.kind;
-
-  /// The union of a kind's instance cells (issue 113).
-  _Mask _instanceCellsMask(ObjectKind kind) {
-    final m = _Mask();
-    for (final obj in _env.objectsByKind[kind]!) {
-      m.set(_env.cellOf(obj.pos));
-    }
-    return m;
-  }
-
-  /// The NearObject neighbourhood of a KIND (issue 113): the union over the
-  /// instances of their same-room orthogonal neighbours — behind a wall is
-  /// not near, and the instance's own cell is not near (that is OnObject).
-  _Mask _nearMask(ObjectKind kind) {
-    final m = _Mask();
-    for (final obj in _env.objectsByKind[kind]!) {
-      final cell = _env.cellOf(obj.pos);
-      final room = _env.cellRoomMask[cell];
-      final nb = _env.neighborMask[cell];
-      m.lo |= nb.lo & room.lo;
-      m.hi |= nb.hi & room.hi;
-    }
-    return m;
-  }
 
   /// The issue-119 unary kinds ([Seated], [InLine]) and the issue-129
   /// [InCorner] / [AloneInRoom]; null for any other kind. The first three are
@@ -688,13 +764,8 @@ class Deducer {
       (cands.lo & ~room.lo) != 0 || (cands.hi & ~room.hi) != 0;
 
   /// Seated keeps (or, negated, drops) the occupiable cells.
-  bool _seatedAnchored(_State s, Seated clue) {
-    final m = _Mask();
-    for (final o in _env.objectById.values) {
-      if (o.occupiable) m.set(_env.cellOf(o.pos));
-    }
-    return _keep(s, _env.indexOf[clue.suspectId]!, m, clue.negated);
-  }
+  bool _seatedAnchored(_State s, Seated clue) =>
+      _keep(s, _env.indexOf[clue.suspectId]!, _env.seatedMask, clue.negated);
 
   /// Arc-consistent SameRoomAs: a cell survives positive when the other
   /// guest can still take a cell of the same room, negated when the other
@@ -1126,7 +1197,7 @@ class Deducer {
       for (final cell in s.cands[i].cells(_env.n)) {
         final hypothesis = s.copy();
         hypothesis.cands[i] = _Mask()..set(cell);
-        if (!_propagate(hypothesis)) {
+        if (!_propagateHypothesis(hypothesis, i)) {
           s.cands[i].clear(cell);
           eliminated = true;
         }

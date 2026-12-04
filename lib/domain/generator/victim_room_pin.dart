@@ -7,9 +7,10 @@ import 'package:murdoku/domain/models.dart';
 ///
 /// Tests every grid cell with only the clue's guest placed; the victim cell
 /// is ignored. Flags when the true cells are non-empty and all lie in the
-/// victim's room. Cards that need another guest's position (a suspect
-/// target) cannot pin alone and are never flagged; negated cards are out of
-/// scope.
+/// victim's room — so the first true cell outside it ends the scan (issue
+/// #98: the filter runs on every positive candidate of every attempt).
+/// Cards that need another guest's position (a suspect target) cannot pin
+/// alone and are never flagged; negated cards are out of scope.
 bool pinsToVictimRoom(
   Clue clue,
   List<RoomDef> rooms,
@@ -19,22 +20,30 @@ bool pinsToVictimRoom(
 ) {
   if (clue.negated || _needsOtherGuest(clue)) return false;
   final victimRoom = roomOf(rooms, victimPos);
-  final cells = _trueCells(clue, rooms, victimPos, objects, gridSize);
-  return cells.isNotEmpty && cells.every((c) => roomOf(rooms, c) == victimRoom);
+  var inside = false;
+  for (final cell in _trueCells(clue, rooms, victimPos, objects, gridSize)) {
+    if (roomOf(rooms, cell) != victimRoom) return false;
+    inside = true;
+  }
+  return inside;
 }
 
-/// The non-victim cells where [clue] holds with only its guest placed.
-List<Pos> _trueCells(
+/// The non-victim cells where [clue] holds with only its guest placed, in
+/// row-major order, produced one at a time.
+Iterable<Pos> _trueCells(
   Clue clue,
   List<RoomDef> rooms,
   Pos victimPos,
   List<ObjectDef> objects,
   int gridSize,
-) => [
-  for (final cell in _cells(gridSize))
-    if (cell != victimPos && _holdsAlone(clue, cell, rooms, victimPos, objects))
-      cell,
-];
+) sync* {
+  for (final cell in _cells(gridSize)) {
+    if (cell != victimPos &&
+        _holdsAlone(clue, cell, rooms, victimPos, objects)) {
+      yield cell;
+    }
+  }
+}
 
 /// Every cell of the [gridSize] x [gridSize] board.
 Iterable<Pos> _cells(int gridSize) sync* {

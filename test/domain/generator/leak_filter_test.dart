@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 
+import '../../support/generated_case.dart';
+
 /// Issue #93: the generator never ships a clue card that names the killer
 /// or reads as a proximity accusation toward the victim. Exclusion rule
 /// (owner-approved, re-scoped 2026-11-27):
@@ -18,11 +20,22 @@ import 'package:murdoku/domain/models.dart';
 /// measured 0 exonerating cards among standard seeds 1-30 — the negated top
 /// up picks 1-3 cards from a large negated pool, so occurrence counting over
 /// a sweep is flaky and was replaced; see the pinned-seed test below).
+///
+/// Issue #98: hard boards are 9×9 now, so both sweeps below run on the
+/// 9×9 generator (the first asserts the board size it saw), and they share
+/// one generated case per seed ([generatedCase]): two full passes of 100
+/// 9×9 hard cases no longer fit a run.
 void main() {
   test('no shipped card names the killer or targets the victim (100 seeds per difficulty, issue #93)', () {
     for (final difficulty in Difficulty.values) {
       for (var seed = 1; seed <= 100; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+        final c = generatedCase(difficulty, seed);
+        // Issue #98: the filter is exercised on the shipped board size.
+        expect(
+          c.gridSize,
+          difficulty.gridSize,
+          reason: '$difficulty seed $seed',
+        );
         final victimRoom = roomOf(c.rooms, c.victimPos)!;
         final victimRoomObjectIds = {
           for (final o in c.objects)
@@ -80,7 +93,7 @@ void main() {
     // the already-filtered negated list.
     for (final difficulty in Difficulty.values) {
       for (var seed = 1; seed <= 100; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+        final c = generatedCase(difficulty, seed);
         final victimRoom = roomOf(c.rooms, c.victimPos)!;
         final victimRoomObjectIds = {
           for (final o in c.objects)
@@ -224,13 +237,22 @@ void main() {
     // 1..90 re-derived the pins.
     // Re-measured 2026-12-03 for issue #129 (tag 15): sweep 1..60.
     // Re-measured 2026-12-03 for issue #130 (tag 16): sweep 1..60.
-    const pinnedExonerating = ['standard/9', 'standard/47', 'hard/2'];
+    // Re-measured 2026-12-04 for issue #98 (hard boards at 9×9, tag 17):
+    // the sweep (hard 1..150) found hard 12, 14, 42, 75, 86, 87, 94, 104
+    // shipping the card and re-derived the hard pins to hard/12 and /14;
+    // standard is byte-identical, so standard/9 and /47 stand.
+    const pinnedExonerating = [
+      'standard/9',
+      'standard/47',
+      'hard/12',
+      'hard/14',
+    ];
     expect(pinnedExonerating, isNotEmpty);
     for (final pin in pinnedExonerating) {
       final parts = pin.split('/');
       final difficulty = DifficultyX.fromName(parts[0]);
       final seed = int.parse(parts[1]);
-      final c = generateCase(difficulty: difficulty, seed: seed);
+      final c = generatedCase(difficulty, seed);
       final victimRoom = roomOf(c.rooms, c.victimPos)!;
       expect(
         c.clues.whereType<InRoom>().any(

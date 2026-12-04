@@ -37,3 +37,5 @@ seeds of the library-clue and exonerating-card tests re-pin.
   guests) rejected 0 attempts (asserted). The in-pipeline rejection rate
   (with the real victim and guest layout) was not measured separately; bare
   `generateCase` on hard still succeeds on 0..300.
+  Amended (issue #98): hard 9×9 re-pins the sweep at 0..150 — a 9×9 case
+  takes ~0.8 s; the 0..300 measurement above is the 7×7-era record.

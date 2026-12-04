@@ -103,8 +103,9 @@ int _budgetFor(Difficulty difficulty) =>
 /// load. Again for issue #125 (item budget, grouped furniture, pin-pair
 /// clue filter): 12 -> 13. Again for issue #128 (ADR 0019: natural,
 /// themed furniture): 13 -> 14. Again for issue #130 (ADR 0021: candidate
-/// gate on every level, positional cap): 15 -> 16.
-const casePoolGeneratorTag = 16;
+/// gate on every level, positional cap): 15 -> 16. Again for issue #98
+/// (hard boards at 9×9 with fresh widening windows): 16 -> 17.
+const casePoolGeneratorTag = 17;
 
 /// Issue 119 / ADR 0015: most guests a shipped set may pin to one room
 /// DIRECTLY (a positive room card or a positive item card on a kind that
@@ -146,6 +147,23 @@ int _derivedSeed(int requested, int attempt) {
   return (x ^ (x >>> 31)) & _seedMask;
 }
 
+/// The rng seed of attempt [attempt] in widening window [widen] after a
+/// requested [seed]. Easy and standard re-walk their first window's
+/// layouts in every later window — widening only relaxes the clue window.
+///
+/// Issue #98: hard at 9×9 accepts about half a percent of its layouts, so
+/// a seed whose whole first window failed used to exhaust (measured: 2 of
+/// the first 50 seeds); hard draws a fresh window per widening instead.
+///
+/// Public seam (plainly public, like [placementFeasible]; no
+/// @visibleForTesting so this pure-Dart file stays flutter/meta-free).
+int attemptSeedFor(Difficulty difficulty, int seed, int widen, int attempt) {
+  final fresh = difficulty == Difficulty.hard
+      ? attempt + widen * _budgetFor(difficulty)
+      : attempt;
+  return _derivedSeed(seed, fresh);
+}
+
 /// Public aliases for tests: the localized pools in localized_names.dart are
 /// index-aligned with these.
 const suspectNamePool = _suspectNames;
@@ -166,11 +184,16 @@ const roomNamePool = _roomNames;
 /// derived mapping, the re-measured convergence table and the regenerated
 /// golden digests landed together (issue 61) and are pinned by
 /// test/domain/generator/seed_convergence_test.dart and
-/// golden_digest_test.dart.
+/// golden_digest_test.dart. Hard's widening windows hold fresh layouts
+/// ([attemptSeedFor], issue #98).
 CaseData generateCase({required Difficulty difficulty, required int seed}) {
   for (var widen = 0; widen <= 3; widen++) {
     for (var i = 0; i < _budgetFor(difficulty); i++) {
-      final attempt = _attempt(difficulty, _derivedSeed(seed, i), widen);
+      final attempt = _attempt(
+        difficulty,
+        attemptSeedFor(difficulty, seed, widen, i),
+        widen,
+      );
       if (attempt != null) return attempt;
     }
   }
@@ -342,6 +365,7 @@ _Prepared? _prepare(Difficulty difficulty, int widen, Random rng) {
     victimRoom.id,
     difficulty == Difficulty.easy,
     rng,
+    murdererFirst: difficulty == Difficulty.hard,
   );
   if (solution == null) return null;
 
@@ -1450,13 +1474,109 @@ List<Clue> cluePoolFor(CaseData c) => _cluePool(
 );
 
 /// Backtracking over rows in random order; first complete assignment wins.
+/// Issue #98: a layout with no such assignment is refused before the
+/// search — see [placementFeasible]. Hard adds the [murdererFirst] order.
 Map<String, Pos>? _randomPlacement(
   int g,
   List<RoomDef> rooms,
   String victimRoomId,
   bool coverAllRooms,
-  Random rng,
-) => _RandomPlacement(g, rooms, victimRoomId, coverAllRooms, rng).search();
+  Random rng, {
+  bool murdererFirst = false,
+}) {
+  if (!coverAllRooms && !placementFeasible(g, rooms, victimRoomId)) {
+    return null;
+  }
+  return searchPlacement(
+    g: g,
+    rooms: rooms,
+    victimRoomId: victimRoomId,
+    coverAllRooms: coverAllRooms,
+    rng: rng,
+    murdererFirst: murdererFirst,
+  ).solution;
+}
+
+/// The placement search on [rooms] (public seam, plainly public like
+/// [placementFeasible]; no @visibleForTesting so this pure-Dart file stays
+/// flutter/meta-free): the solution — null when none — and the number of
+/// nodes the search walked, so a test can pin the [murdererFirst] order's
+/// effect.
+({Map<String, Pos>? solution, int nodes}) searchPlacement({
+  required int g,
+  required List<RoomDef> rooms,
+  required String victimRoomId,
+  required Random rng,
+  bool coverAllRooms = false,
+  bool murdererFirst = false,
+}) {
+  final search = _RandomPlacement(
+    g,
+    rooms,
+    victimRoomId,
+    coverAllRooms,
+    rng,
+    murdererFirst: murdererFirst,
+  );
+  return (solution: search.search(), nodes: search.nodes);
+}
+
+/// True when some placement gives [victimRoomId] exactly one guest: a cell
+/// of the room takes that guest while every other row pairs with a column
+/// of its own outside the room. False means the placement search has no
+/// leaf to find. Proving that by search walked up to 8! dead nodes at 9×9
+/// (a two-row hall, say) — about 200 ms per dropped attempt and most of a
+/// hard case's generation time (issue #98). Easy cases also need every
+/// room covered, so they keep the plain search.
+///
+/// Public seam (plainly public, like [possibleRoomsFor]; no
+/// @visibleForTesting so this pure-Dart file stays flutter/meta-free):
+/// placement_feasibility_test.dart pins it against an exhaustive search.
+bool placementFeasible(int g, List<RoomDef> rooms, String victimRoomId) {
+  final room = rooms.firstWhere((r) => r.id == victimRoomId);
+  return room.cells.any((cell) => _Pairing(g, room, cell).coversAllRows());
+}
+
+/// One feasibility probe: every row but [cell]'s takes a column of its own
+/// outside [room], [cell]'s column excepted — an augmenting-path matching.
+class _Pairing {
+  _Pairing(this.g, this.room, this.cell) : takenBy = List<int>.filled(g, -1);
+
+  final int g;
+  final RoomDef room;
+  final Pos cell;
+
+  /// The row holding each column; -1 while a column is free.
+  final List<int> takenBy;
+
+  bool coversAllRows() {
+    for (var row = 0; row < g; row++) {
+      if (row != cell.row && !_takesColumn(row, {})) return false;
+    }
+    return true;
+  }
+
+  /// [row] takes a column open to it; the row that held that column moves
+  /// on (recursively) or is none.
+  bool _takesColumn(int row, Set<int> seen) {
+    for (var col = 0; col < g; col++) {
+      if (!_open(row, col, seen)) continue;
+      final holder = takenBy[col];
+      if (holder == -1 || _takesColumn(holder, seen)) {
+        takenBy[col] = row;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// [col] is new to this path, is not [cell]'s and lies outside [room]
+  /// for [row].
+  bool _open(int row, int col, Set<int> seen) =>
+      col != cell.col &&
+      !room.cells.contains((row: row, col: col)) &&
+      seen.add(col);
+}
 
 /// Mutable random-placement search (issue 35 decomposition). The rng call
 /// order matches the original inline dfs exactly: one column shuffle per
@@ -1467,32 +1587,77 @@ Map<String, Pos>? _randomPlacement(
 /// requires the victim room to be entered (exactly one guest) and easy
 /// cases to cover every room. [usedRooms] doubles as the covered-rooms
 /// set for the easy leaf check.
+///
+/// Issue #98 ([murdererFirst], hard only): the victim room's guest draws
+/// first — a random cell of the room that leaves every other row a column
+/// of its own — and the rows fill in around it. Searched in row order, a
+/// run of rows that missed the room was walked down to its failed leaf
+/// again and again: hundreds of nodes per 9×9 layout.
 class _RandomPlacement {
   _RandomPlacement(
     this.g,
     this.rooms,
     this.victimRoomId,
     this.coverAllRooms,
-    this.rng,
-  ) : solution = <String, Pos>{},
-      usedCols = List<bool>.filled(g, false),
-      usedRooms = <String>{},
-      suspectIds = List.generate(g, (i) => 's$i');
+    this.rng, {
+    required this.murdererFirst,
+  }) : solution = <String, Pos>{},
+       usedCols = List<bool>.filled(g, false),
+       usedRooms = <String>{},
+       suspectIds = List.generate(g, (i) => 's$i'),
+       roomAt = [
+         for (var row = 0; row < g; row++)
+           [
+             for (var col = 0; col < g; col++)
+               roomOf(rooms, (row: row, col: col))!,
+           ],
+       ],
+       guestsInRoom = {for (final room in rooms) room.id: 0};
 
   final int g;
   final List<RoomDef> rooms;
   final String victimRoomId;
   final bool coverAllRooms;
   final Random rng;
+  final bool murdererFirst;
+
+  /// The row of the victim room's guest once it is placed; -1 before.
+  int murdererRow = -1;
+
+  /// Cells the search placed so far (its walked nodes).
+  int nodes = 0;
   final Map<String, Pos> solution;
   final List<bool> usedCols;
   final Set<String> usedRooms;
   final List<String> suspectIds;
 
-  Map<String, Pos>? search() => dfs(0);
+  /// Room id per cell and guests standing per room, read once per visited
+  /// node (issue #98: the per-node room scan was most of a 9×9 search).
+  final List<List<String>> roomAt;
+  final Map<String, int> guestsInRoom;
+
+  Map<String, Pos>? search() => murdererFirst ? _murdererFirst() : dfs(0);
+
+  /// The victim room's guest: the first cell in rng order that passes the
+  /// feasibility probe, placed like any other guest.
+  Map<String, Pos>? _murdererFirst() {
+    final room = rooms.firstWhere((r) => r.id == victimRoomId);
+    final cells = [...room.cells]..shuffle(rng);
+    for (final cell in cells) {
+      if (!_Pairing(g, room, cell).coversAllRows()) continue;
+      murdererRow = cell.row;
+      usedCols[cell.col] = true;
+      usedRooms.add(victimRoomId);
+      guestsInRoom[victimRoomId] = 1;
+      solution[suspectIds[cell.row]] = cell;
+      return dfs(0);
+    }
+    return null;
+  }
 
   Map<String, Pos>? dfs(int row) {
     if (row == g) return _leafSolution();
+    if (row == murdererRow) return dfs(row + 1);
     final cols = List.generate(g, (i) => i)..shuffle(rng);
     for (final col in cols) {
       final found = tryCell(row, col);
@@ -1513,33 +1678,61 @@ class _RandomPlacement {
   Map<String, Pos>? tryCell(int row, int col) {
     if (usedCols[col]) return null;
     final cell = (row: row, col: col);
-    final roomId = roomOf(rooms, cell)!;
+    final roomId = roomAt[row][col];
     if (!_roomOpen(roomId)) return null;
+    nodes++;
     usedCols[col] = true;
     usedRooms.add(roomId);
+    guestsInRoom[roomId] = guestsInRoom[roomId]! + 1;
     solution[suspectIds[row]] = cell;
-    final found = dfs(row + 1);
+    final found = _descend(row + 1);
     if (found != null) return found;
     solution.remove(suspectIds[row]);
     usedCols[col] = false;
-    if (_isRoomEmpty(roomId)) usedRooms.remove(roomId);
+    guestsInRoom[roomId] = guestsInRoom[roomId]! - 1;
+    if (guestsInRoom[roomId] == 0) usedRooms.remove(roomId);
     return null;
   }
+
+  /// The next row's subtree; under [murdererFirst] skipped when the forward
+  /// check fails, so no dead end is ever walked.
+  Map<String, Pos>? _descend(int from) =>
+      murdererFirst && !_rowsMatchable(from) ? null : dfs(from);
+
+  /// Forward check: every row from [from] on — the murderer's excepted —
+  /// can still take a column of its own outside the victim's room.
+  bool _rowsMatchable(int from) {
+    final owner = List<int>.filled(g, -1);
+    for (var row = from; row < g; row++) {
+      if (row != murdererRow && !_takesColumn(row, owner, {})) return false;
+    }
+    return true;
+  }
+
+  /// [row] takes a free column outside the victim's room; the row that
+  /// held that column moves on (recursively) or is none.
+  bool _takesColumn(int row, List<int> owner, Set<int> seen) {
+    for (var col = 0; col < g; col++) {
+      if (!_freeFor(row, col, seen)) continue;
+      if (owner[col] == -1 || _takesColumn(owner[col], owner, seen)) {
+        owner[col] = row;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// [col] is free, lies outside the victim's room on [row] and is new to
+  /// this path (a column the row cannot take stays new to the path: another
+  /// row of the same augmenting path may still need it).
+  bool _freeFor(int row, int col, Set<int> seen) =>
+      !usedCols[col] && roomAt[row][col] != victimRoomId && seen.add(col);
 
   /// True while [roomId] may still take a guest: the victim's room stays
   /// open until its single guest is placed; every other room is always
   /// open (issue #118).
   bool _roomOpen(String roomId) =>
       roomId != victimRoomId || !usedRooms.contains(victimRoomId);
-
-  /// True when no remaining solution guest still stands in [roomId] — the
-  /// backtrack-safe undo of `usedRooms.add(roomId)`.
-  bool _isRoomEmpty(String roomId) {
-    for (final cell in solution.values) {
-      if (roomOf(rooms, cell) == roomId) return false;
-    }
-    return true;
-  }
 }
 
 /// Manhattan distance between two cells.

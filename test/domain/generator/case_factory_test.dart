@@ -5,11 +5,13 @@ import 'package:murdoku/domain/localized_names.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
 
+import '../../support/generated_case.dart';
+
 void main() {
   test('property: 150 seeded cases are structurally valid, clue-true, unique, deterministic', () {
     for (final difficulty in Difficulty.values) {
       for (var seed = 1; seed <= 50; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+        final c = generatedCase(difficulty, seed);
         final g = difficulty.gridSize;
         final (minRooms, maxRooms) = roomCountRange(g);
 
@@ -209,7 +211,7 @@ void main() {
   test('property: every generated BesideObject clue has the guest in the item room (UX-8)', () {
     for (final difficulty in Difficulty.values) {
       for (var seed = 1; seed <= 50; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+        final c = generatedCase(difficulty, seed);
         for (final clue in c.clues.whereType<BesideObject>()) {
           final obj = c.objects.firstWhere((o) => o.id == clue.objectId);
           final guestRoom = roomOf(c.rooms, c.solution[clue.suspectId]!);
@@ -245,7 +247,7 @@ void main() {
     int nonAdjacent = 0;
     for (final difficulty in Difficulty.values) {
       for (var seed = 1; seed <= 50; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+        final c = generatedCase(difficulty, seed);
         for (final clue in c.clues.whereType<BesideObject>().where(
           (cl) => !cl.negated,
         )) {
@@ -273,7 +275,7 @@ void main() {
       // (standard 55/100, hard 8/100) so the thresholds sit well below the
       // measured rates.
       for (var seed = 1; seed <= 100; seed++) {
-        final c = generateCase(difficulty: difficulty, seed: seed);
+        final c = generatedCase(difficulty, seed);
         final negated = c.clues.where((cl) => cl.negated).toList();
         // Cap: easy 0, standard ≤1, hard ≤3.
         expect(
@@ -432,7 +434,8 @@ void main() {
       // [generateCaseWithRecovery] therefore resolves it in window 0, and a
       // recovered start equals bare generation byte-for-byte.
       final bare = generateCase(difficulty: Difficulty.hard, seed: 111);
-      expect(bare.seed, 27671076); // re-measured for issue #130 (tag 16)
+      // Re-measured 2026-12-04 for issue #98 (hard 9x9, tag 17): 1929240193.
+      expect(bare.seed, 1929240193);
       expect(
         bare.clues.length,
         inInclusiveRange(Difficulty.hard.minClues, Difficulty.hard.maxClues),
@@ -465,6 +468,7 @@ void main() {
     // Re-measured 2026-12-02 for issue #121 (tag 10): 1525886245.
     // Re-measured 2026-12-02 for issue #123 (tag 12): 185461634.
     // Re-measured 2026-12-02 for issue #125 (tag 13).
-    expect(a.seed, 873380641); // re-measured for issue #130 (tag 16)
+    // Re-measured 2026-12-04 for issue #98 (hard 9x9, tag 17): 252282575.
+    expect(a.seed, 252282575);
   });
 }

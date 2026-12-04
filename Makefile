@@ -25,8 +25,11 @@ ZCODE_COLORS := task-executor=green issue-triage=orange code-reviewer=cyan ux-ve
 
 # Test steps of the quality gate, serialized per checkout by the lock in
 # tool/flutter_test_lock.dart (issue 43): overlapping quality runs wait here
-# instead of racing build/unit_test_assets and coverage/lcov.info.
-QUALITY_TEST_PIPELINE := flutter test --coverage && dart run tool/coverage_filter.dart --lcov coverage/lcov.info && dart run tool/crap_check.dart --lcov coverage/lcov.info
+# instead of racing build/unit_test_assets and coverage/lcov.info. The
+# concurrency is pinned explicitly (issue #98): the suite's long generator
+# sweeps starved flutter's default queue — only ~12 of 73 test files loaded
+# in four minutes.
+QUALITY_TEST_PIPELINE := flutter test --coverage --concurrency=14 && dart run tool/coverage_filter.dart --lcov coverage/lcov.info && dart run tool/crap_check.dart --lcov coverage/lcov.info
 
 .PHONY: init zcode claude hooks quality
 

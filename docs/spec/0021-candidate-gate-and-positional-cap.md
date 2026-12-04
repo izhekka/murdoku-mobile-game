@@ -68,6 +68,9 @@ standard 3, hard 3 - instead of the issue's 3/4/5.
   victim's room after singles, and at most one row/column card.
 - Bare `generateCase` succeeds on standard and hard seeds 0..300;
   recovery is not needed there.
+  Amended (issue #98): hard 9×9 re-pins the sweep at 0..150 — a 9×9 case
+  takes ~0.8 s, so the 301-seed hard leg no longer fits the gate budget;
+  the 0..300 statement is the 7×7-era record.
 - Reach 4 or 5 needs a stronger generator (not a bigger budget); a future
   record can raise `minVictimRoomReach`.
 - Hard now equals standard (3). ADR 0016 already flagged this weakness; the

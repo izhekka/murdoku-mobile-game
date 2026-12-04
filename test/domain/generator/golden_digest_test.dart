@@ -83,6 +83,11 @@ String digestCase(CaseData c) {
 /// hard clue mix — generator tag 15): every digest regenerates, no exhausts.
 /// Re-pinned 2026-12-03 for issue #130 (ADR 0021 candidate gate, positional
 /// cap — generator tag 16): every digest regenerates, no exhausts.
+/// Re-pinned 2026-12-04 for issue #98 (hard boards at 9×9, clue window
+/// 12–20, fresh layouts per widening window, guest-first placement —
+/// generator tag 17): exactly the 8 hard digests regenerate; every easy and
+/// standard entry re-measured byte-identical (300 seeds per level), no
+/// exhausts.
 const golden = {
   'easy/1': 'b79c2f38f32b8374',
   'easy/101': '840ef45a3cfd7abe',
@@ -102,14 +107,14 @@ const golden = {
   'standard/129': 'e7f80fce2bbf77fd',
   'standard/20261119': '534cd6693988ea1c',
   'standard/20261120': '227ed16aebad6c89',
-  'hard/1': '20f5b157d8380f8d',
-  'hard/101': 'ac08123ee8a8baaa',
-  'hard/201': 'a4689878cc97ba7c',
-  'hard/301': '9d39d5b73f9f755f',
-  'hard/401': '5fc220f4bc420352',
-  'hard/11': '718332062164bdf7',
-  'hard/112': '7e7f6128dfeb4c0f',
-  'hard/211': '6221bc46ffbead5c',
+  'hard/1': 'b8c9f3a4b3415523',
+  'hard/101': 'c1b0494330f8e3e4',
+  'hard/201': '057ce645b62d7d8a',
+  'hard/301': '654e90111fcf0f7b',
+  'hard/401': '52901c8e71fe386b',
+  'hard/11': '6847e0300b7147b5',
+  'hard/112': '6f5a18d5ba36cec7',
+  'hard/211': '516d97141afba499',
 };
 
 void main() {
