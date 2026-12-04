@@ -31,6 +31,8 @@ class BoardView extends StatefulWidget {
     required this.selectedSuspectId,
     required this.onCellTap,
     required this.onCellDrag,
+    this.notes = const <String, Set<Pos>>{},
+    this.dimRowsAndCols = true,
   });
 
   final CaseData caseData;
@@ -39,6 +41,13 @@ class BoardView extends StatefulWidget {
   final String? selectedSuspectId;
   final void Function(Pos) onCellTap;
   final void Function(Pos) onCellDrag;
+
+  /// Notes mode: guest id -> cells marked as possible (issue 131).
+  final Map<String, Set<Pos>> notes;
+
+  /// False while Notes is on: the row/column occupancy dimming is off
+  /// (issue 131). Defaults to true so existing hosts keep today's look.
+  final bool dimRowsAndCols;
 
   @override
   State<BoardView> createState() => _BoardViewState();
@@ -105,6 +114,8 @@ class _BoardViewState extends State<BoardView> {
                           pos: (row: row, col: col),
                           placed: widget.placed,
                           xMarks: widget.xMarks,
+                          notes: widget.notes,
+                          dimRowsAndCols: widget.dimRowsAndCols,
                           selectedSuspectId: widget.selectedSuspectId,
                           onCellTap: widget.onCellTap,
                         ),
@@ -259,6 +270,21 @@ String? _suspectAt(Map<String, Pos> placed, Pos p) {
 bool _isBlocking(List<ObjectDef> objectHere) =>
     objectHere.isNotEmpty && !objectHere.first.occupiable;
 
+/// The cell's marked guests in guest-panel order (issue 131): slot n holds
+/// the n-th id, so marks never move when others change.
+List<String> _markedIds(CaseData c, Map<String, Set<Pos>> notes, Pos p) => [
+  for (final s in c.suspects)
+    if (notes[s.id]?.contains(p) ?? false) s.id,
+];
+
+/// Row-axis occupancy dimming; off while Notes is on (issue 131).
+bool _rowDimmed(Iterable<Pos> occupants, Pos pos, bool dim) =>
+    dim && occupants.any((p) => p.row == pos.row);
+
+/// Column-axis occupancy dimming; off while Notes is on (issue 131).
+bool _colDimmed(Iterable<Pos> occupants, Pos pos, bool dim) =>
+    dim && occupants.any((p) => p.col == pos.col);
+
 /// The cell's Container decoration; null when neither fill nor border apply.
 BoxDecoration? _cellDecoration(Color? fill, Border? border) =>
     fill == null && border == null
@@ -273,6 +299,8 @@ class _Cell extends StatelessWidget {
     required this.pos,
     required this.placed,
     required this.xMarks,
+    required this.notes,
+    required this.dimRowsAndCols,
     required this.selectedSuspectId,
     required this.onCellTap,
   });
@@ -282,6 +310,8 @@ class _Cell extends StatelessWidget {
   final Pos pos;
   final Map<String, Pos> placed;
   final Set<Pos> xMarks;
+  final Map<String, Set<Pos>> notes;
+  final bool dimRowsAndCols;
   final String? selectedSuspectId;
   final void Function(Pos) onCellTap;
 
@@ -298,9 +328,10 @@ class _Cell extends StatelessWidget {
     final suspectIdHere = _suspectAt(placed, pos);
     final hasX = xMarks.contains(pos);
     final objectHere = c.objects.where((o) => o.pos == pos).toList();
+    final markedIds = _markedIds(c, notes, pos);
 
-    final rowBlocked = placed.values.any((p) => p.row == pos.row);
-    final colBlocked = placed.values.any((p) => p.col == pos.col);
+    final rowBlocked = _rowDimmed(placed.values, pos, dimRowsAndCols);
+    final colBlocked = _colDimmed(placed.values, pos, dimRowsAndCols);
 
     final tokens = SkinScope.maybeOf(context);
     final cartoon = tokens != null && tokens.solidRooms;
@@ -327,6 +358,7 @@ class _Cell extends StatelessWidget {
             c,
             suspectIdHere: suspectIdHere,
             hasX: hasX,
+            markedIds: markedIds,
             objectHere: objectHere,
           );
     if (state.isEmpty) state = l10n.stateEmpty;
@@ -349,6 +381,7 @@ class _Cell extends StatelessWidget {
             c,
             suspectIdHere: suspectIdHere,
             hasX: hasX,
+            markedIds: markedIds,
             objectHere: objectHere,
             selectedSuspectId: selectedSuspectId,
             scheme: scheme,
@@ -498,29 +531,50 @@ class _Cell extends StatelessWidget {
       boundary ? thick : thin;
 
   /// The cell's semantics state text for a non-victim cell: guest name, or
-  /// the exclusion/furniture/blocked descriptors.
+  /// the notes/furniture/blocked descriptors.
   String _cellState(
     AppLocalizations l10n,
     CaseData c, {
     required String? suspectIdHere,
     required bool hasX,
+    required List<String> markedIds,
     required List<ObjectDef> objectHere,
   }) {
     if (suspectIdHere != null) {
       return c.suspects.firstWhere((s) => s.id == suspectIdHere).name;
     }
-    final furnitureName = objectHere.isNotEmpty
-        ? NameForms.forLocale(
-            l10n.localeName,
-            c,
-          ).objectNom(objectHere.first.kind)
-        : null;
     return [
       if (hasX) l10n.stateExcluded,
-      ?furnitureName,
+      ?_marksState(l10n, c, markedIds),
+      ?_furnitureState(l10n, c, objectHere),
       if (_isBlocking(objectHere)) l10n.stateBlocked,
     ].join(' · ');
   }
+
+  /// "maybe {names}" for the cell's marked guests; null without marks.
+  String? _marksState(
+    AppLocalizations l10n,
+    CaseData c,
+    List<String> markedIds,
+  ) {
+    if (markedIds.isEmpty) return null;
+    final names = [
+      for (final id in markedIds) c.suspects.firstWhere((s) => s.id == id).name,
+    ];
+    return l10n.stateNotes(names.join(', '));
+  }
+
+  /// The localized furniture noun when the cell holds an item; null.
+  String? _furnitureState(
+    AppLocalizations l10n,
+    CaseData c,
+    List<ObjectDef> objectHere,
+  ) => objectHere.isEmpty
+      ? null
+      : NameForms.forLocale(
+          l10n.localeName,
+          c,
+        ).objectNom(objectHere.first.kind);
 
   /// The sprite inset per side: the wall pass plus the mock's 2px gap
   /// (issue 82); classic cells keep today's zero inset.
@@ -619,6 +673,7 @@ class _Cell extends StatelessWidget {
     CaseData c, {
     required String? suspectIdHere,
     required bool hasX,
+    required List<String> markedIds,
     required List<ObjectDef> objectHere,
     required String? selectedSuspectId,
     required ColorScheme scheme,
@@ -633,7 +688,12 @@ class _Cell extends StatelessWidget {
     final suspectIndexHere = suspectIdHere == null
         ? null
         : c.suspects.indexWhere((s) => s.id == suspectIdHere);
-    final underlay = _furnitureUnderlay(objectHere, itemIcon, suspectIndexHere);
+    final underlay = _furnitureUnderlay(
+      objectHere,
+      itemIcon,
+      suspectIndexHere,
+      hasMarks: markedIds.isNotEmpty,
+    );
     return Stack(
       children: [
         // Furniture renders under everything in the cell.
@@ -648,6 +708,7 @@ class _Cell extends StatelessWidget {
               suspectIdHere,
               suspectIndexHere,
               hasX,
+              markedIds,
               itemIcon,
               objectHere,
               selectedSuspectId,
@@ -662,15 +723,16 @@ class _Cell extends StatelessWidget {
     );
   }
 
-  /// The small furniture sprite pinned top-left when a guest or X shares
-  /// the cell with the item; null otherwise.
+  /// The small furniture sprite pinned top-left when a guest or notes
+  /// marks share the cell with the item; null otherwise.
   Widget? _furnitureUnderlay(
     List<ObjectDef> objectHere,
     IconData? itemIcon,
-    int? suspectIndexHere,
-  ) {
+    int? suspectIndexHere, {
+    required bool hasMarks,
+  }) {
     if (itemIcon == null) return null;
-    if (suspectIndexHere == null) return null;
+    if (suspectIndexHere == null && !hasMarks) return null;
     return Align(
       alignment: Alignment.topLeft,
       child: Padding(
@@ -680,13 +742,14 @@ class _Cell extends StatelessWidget {
     );
   }
 
-  /// The cell's main occupant: guest avatar, X mark, centered furniture, or
-  /// nothing.
+  /// The cell's main occupant: guest avatar, notes marks, then the static
+  /// X/furniture/nothing tail.
   Widget _occupant(
     CaseData c,
     String? suspectIdHere,
     int? suspectIndexHere,
     bool hasX,
+    List<String> markedIds,
     IconData? itemIcon,
     List<ObjectDef> objectHere,
     String? selectedSuspectId,
@@ -704,6 +767,30 @@ class _Cell extends StatelessWidget {
         ),
       );
     }
+    if (markedIds.isNotEmpty) {
+      return _marksGrid(c, markedIds);
+    }
+    return _furnitureOrX(
+      hasX,
+      itemIcon,
+      objectHere,
+      scheme,
+      tokens,
+      cartoon,
+      furnitureSize: furnitureSize,
+    );
+  }
+
+  /// The X mark, centered furniture, or nothing.
+  Widget _furnitureOrX(
+    bool hasX,
+    IconData? itemIcon,
+    List<ObjectDef> objectHere,
+    ColorScheme scheme,
+    SkinTokens? tokens,
+    bool cartoon, {
+    required double furnitureSize,
+  }) {
     if (hasX) {
       return Center(
         child: Icon(
@@ -719,6 +806,44 @@ class _Cell extends StatelessWidget {
       );
     }
     return const SizedBox.shrink();
+  }
+
+  /// The fixed 3×3 marks grid (issue 131): the slots fill from the
+  /// bottom-left (bottom row left to right, then upward) in guest-panel
+  /// order so a mark never moves when others change; each slot centers its
+  /// avatar at about 80% of the slot side. The parent Padding+ClipRect
+  /// already provide the cell's inner inset and clip; the slot side thirds
+  /// the LAID-OUT inner box (LayoutBuilder), not the raw cell size —
+  /// classic cells inset content by their border, and slot thirds of the
+  /// full cell would clip the last column/row.
+  Widget _marksGrid(CaseData c, List<String> ids) {
+    return LayoutBuilder(
+      builder: (context, inner) {
+        final slot = inner.maxWidth / 3;
+        return SizedBox.expand(
+          child: Stack(
+            children: [
+              for (var n = 0; n < ids.length && n < 9; n++)
+                Positioned(
+                  left: (n % 3) * slot,
+                  bottom: (n ~/ 3) * slot,
+                  width: slot,
+                  height: slot,
+                  child: Center(
+                    child: Avatar(
+                      color: suspectColor(
+                        c.suspects.indexWhere((s) => s.id == ids[n]),
+                      ),
+                      selected: false,
+                      size: slot * 0.8,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   /// The furniture sprite at full opacity: the ink recolor (issue 100)

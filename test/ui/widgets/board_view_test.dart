@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:murdoku/core/skins.dart';
+import 'package:murdoku/core/theme.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
@@ -31,6 +32,8 @@ Future<void> pumpBoard(
   CaseData? boardCase,
   required Map<String, Pos> placed,
   required Set<Pos> xMarks,
+  Map<String, Set<Pos>> notes = const {},
+  bool dimRowsAndCols = true,
   String? selected,
   double textScale = 1.0,
   SkinTokens? tokens,
@@ -49,6 +52,8 @@ Future<void> pumpBoard(
         caseData: boardCase ?? fixture,
         placed: placed,
         xMarks: xMarks,
+        notes: notes,
+        dimRowsAndCols: dimRowsAndCols,
         selectedSuspectId: selected,
         onCellTap: onCellTap ?? (_) {},
         onCellDrag: onCellDrag ?? (_) {},
@@ -72,6 +77,34 @@ Offset cellCenter(WidgetTester tester, int row, int col) {
 
 /// Grid position shorthand for the tracer fixtures.
 Pos _p(int row, int col) => (row: row, col: col);
+
+/// The first furniture-free non-victim cell of [c] — a clean surface for
+/// the notes-marks layout assertions (issue 131).
+Pos _cleanCell(CaseData c) => [
+  for (var row = 0; row < c.gridSize; row++)
+    for (var col = 0; col < c.gridSize; col++)
+      if (c.objects.every((o) => o.pos != (row: row, col: col)) &&
+          (row: row, col: col) != c.victimPos)
+        (row: row, col: col),
+].first;
+
+/// The board-space rect of cell [pos] of case [c] in global coordinates.
+Rect _cellRectAt(WidgetTester tester, CaseData c, Pos pos) {
+  final boardRect = tester.getRect(find.byKey(const Key('board_view')));
+  final cell = boardRect.width / c.gridSize;
+  return Rect.fromLTWH(
+    boardRect.left + pos.col * cell,
+    boardRect.top + pos.row * cell,
+    cell,
+    cell,
+  );
+}
+
+/// The rects of every rendered [Avatar], ordered by hit order.
+List<Rect> _avatarRects(WidgetTester tester) => [
+  for (final w in find.byType(Avatar).evaluate())
+    tester.getRect(find.byWidget(w.widget)),
+];
 
 /// The badge anchor cell of the [i]-th fixture room: the board's own rule
 /// (top-left-most cell that is not the victim).
@@ -853,5 +886,389 @@ void main() {
       tokens: stickerTokens,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  /// The marks slot side: a third of the cell's LAID-OUT inner box (the
+  /// classic border insets the content), read off the cell's own decoration.
+  double innerSlot(WidgetTester tester, Rect cellRect, Pos cell) {
+    final border =
+        (tester
+                        .widget<Container>(
+                          find
+                              .descendant(
+                                of: find.byKey(
+                                  Key('cell_${cell.row}_${cell.col}'),
+                                ),
+                                matching: find.byType(Container),
+                              )
+                              .first,
+                        )
+                        .decoration!
+                    as BoxDecoration)
+                .border!
+            as Border;
+    return (cellRect.width - border.left.width - border.right.width) / 3;
+  }
+
+  testWidgets('one mark draws its avatar in the cell bottom-left slot '
+      '(issue 131)', (tester) async {
+    final cell = _cleanCell(fixture);
+    await pumpBoard(
+      tester,
+      placed: {},
+      xMarks: {},
+      notes: {
+        's0': {cell},
+      },
+    );
+    final rect = _cellRectAt(tester, fixture, cell);
+    final slot = innerSlot(tester, rect, cell);
+    final rects = _avatarRects(tester);
+    expect(rects, hasLength(1));
+    expect(
+      rects.single.center.dx,
+      inInclusiveRange(rect.left, rect.left + rect.width / 3),
+    );
+    expect(
+      rects.single.center.dy,
+      inInclusiveRange(rect.bottom - rect.width / 3, rect.bottom),
+    );
+    expect(rects.single.width, closeTo(slot * 0.8, 0.01));
+  });
+
+  testWidgets('four marks fill the bottom row then the middle-left slot '
+      '(issue 131)', (tester) async {
+    final cell = _cleanCell(fixture);
+    await pumpBoard(
+      tester,
+      placed: {},
+      xMarks: {},
+      notes: {
+        for (final id in ['s0', 's1', 's2', 's3']) id: {cell},
+      },
+    );
+    final rect = _cellRectAt(tester, fixture, cell);
+    final slot = rect.width / 3;
+    final slots = {
+      for (final r in _avatarRects(tester))
+        (
+          ((r.center.dx - rect.left) / slot).floor(),
+          ((rect.bottom - r.center.dy) / slot).floor(),
+        ),
+    };
+    expect(_avatarRects(tester), hasLength(4));
+    expect(slots, {(0, 0), (1, 0), (2, 0), (0, 1)});
+  });
+
+  testWidgets('slots fill in guest-panel order, not notes-map insertion '
+      'order (issue 131)', (tester) async {
+    final cell = _cleanCell(fixture);
+    await pumpBoard(
+      tester,
+      placed: {},
+      xMarks: {},
+      notes: {
+        's2': {cell},
+        's0': {cell},
+      },
+    );
+    final rect = _cellRectAt(tester, fixture, cell);
+    final slot = rect.width / 3;
+    final bottomLeft = _avatarRects(tester).singleWhere(
+      (r) => r.center.dx - rect.left < slot && rect.bottom - r.center.dy < slot,
+    );
+    final bottomLeftColor = tester
+        .widget<Avatar>(
+          find.byWidget(
+            find
+                .byType(Avatar)
+                .evaluate()
+                .firstWhere(
+                  (w) => tester.getRect(find.byWidget(w.widget)) == bottomLeft,
+                )
+                .widget,
+          ),
+        )
+        .color;
+    expect(
+      bottomLeftColor,
+      suspectColor(fixture.suspects.indexWhere((s) => s.id == 's0')),
+    );
+  });
+
+  testWidgets('adding a mark never moves the others (issue 131)', (
+    tester,
+  ) async {
+    final cell = _cleanCell(fixture);
+    await pumpBoard(
+      tester,
+      placed: {},
+      xMarks: {},
+      notes: {
+        's2': {cell},
+        's0': {cell},
+      },
+    );
+    final before = _avatarRects(tester).map((r) => r.center).toSet();
+    expect(before, hasLength(2));
+
+    await pumpBoard(
+      tester,
+      placed: {},
+      xMarks: {},
+      notes: {
+        's2': {cell},
+        's1': {cell},
+        's0': {cell},
+      },
+    );
+    final after = _avatarRects(tester).map((r) => r.center).toSet();
+    expect(after, containsAll(before));
+    expect(after.length, 3);
+  });
+
+  testWidgets('furniture in a marked cell demotes to the small top-left '
+      'sprite (issue 131)', (tester) async {
+    final obj = fixture.objects.first;
+    await pumpBoard(
+      tester,
+      placed: {},
+      xMarks: {},
+      notes: {
+        's0': {obj.pos},
+      },
+    );
+    final rect = _cellRectAt(tester, fixture, obj.pos);
+    final sprites = [
+      for (final w in tester.widgetList<ItemSprite>(find.byType(ItemSprite)))
+        if (rect.contains(tester.getRect(find.byWidget(w)).center)) w,
+    ];
+    expect(sprites, hasLength(1));
+    final spriteRect = tester.getRect(find.byWidget(sprites.first));
+    expect(
+      spriteRect.width,
+      closeTo(12 * 1.35, 0.01),
+      reason: 'the small demoted sprite (size 12, rendered at 1.35x)',
+    );
+    // Top-left corner of the cell: the 2px sprite pad plus the cell
+    // border's inset (0.5 thin, 2.5 on room boundaries) — never near the
+    // center the unmarked cell uses.
+    expect(spriteRect.left - rect.left, inInclusiveRange(2, 4.6));
+    expect(spriteRect.top - rect.top, inInclusiveRange(2, 4.6));
+  });
+
+  testWidgets('an unmarked furniture cell keeps its centered sprite '
+      '(issue 131)', (tester) async {
+    final obj = fixture.objects.first;
+    await pumpBoard(tester, placed: {}, xMarks: {});
+    final rect = _cellRectAt(tester, fixture, obj.pos);
+    final sprites = [
+      for (final w in tester.widgetList<ItemSprite>(find.byType(ItemSprite)))
+        if (rect.contains(tester.getRect(find.byWidget(w)).center)) w,
+    ];
+    expect(
+      tester.getRect(find.byWidget(sprites.single)).width,
+      closeTo(28 * 1.35, 0.01),
+      reason: 'classic centered furniture (size 28, rendered at 1.35x)',
+    );
+  });
+
+  testWidgets('dimRowsAndCols false removes the occupancy fill next to a '
+      'placed guest on classic (issue 131)', (tester) async {
+    final guest = fixture.suspects.first.id;
+    final pos = fixture.solution[guest]!;
+    Pos peerCell() => [
+      for (var col = 0; col < fixture.gridSize; col++)
+        if (_p(pos.row, col) != pos && _p(pos.row, col) != fixture.victimPos)
+          _p(pos.row, col),
+    ].first;
+
+    Color? fillOf(Pos p) =>
+        (tester
+                    .widget<Container>(
+                      find
+                          .descendant(
+                            of: find.byKey(Key('cell_${p.row}_${p.col}')),
+                            matching: find.byType(Container),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration?)
+            ?.color;
+
+    final plainFill =
+        AppTheme.roomColors(
+          fixture.gridSize,
+        )[fixture.rooms.indexWhere((r) => r.contains(peerCell()))].withValues(
+          alpha: 0.55,
+        );
+
+    // Default (dim on): today's look — the occupancy overlay blends in.
+    await pumpBoard(tester, placed: {guest: pos}, xMarks: {});
+    final scheme = Theme.of(tester.element(find.byKey(Key('cell_0_0'))))
+        .colorScheme;
+    expect(
+      fillOf(peerCell()),
+      Color.alphaBlend(classicBlockedOverlay(scheme), plainFill),
+    );
+
+    // Dim off: the plain room tint only.
+    await pumpBoard(
+      tester,
+      placed: {guest: pos},
+      xMarks: {},
+      dimRowsAndCols: false,
+    );
+    expect(fillOf(peerCell()), plainFill);
+  });
+
+  testWidgets('dimRowsAndCols false removes the occupancy fill next to a '
+      'placed guest on a cartoon skin (issue 131)', (tester) async {
+    final guest = fixture.suspects.first.id;
+    final pos = fixture.solution[guest]!;
+    final peer = [
+      for (var col = 0; col < fixture.gridSize; col++)
+        if (_p(pos.row, col) != pos && _p(pos.row, col) != fixture.victimPos)
+          _p(pos.row, col),
+    ].first;
+
+    BoxDecoration? decorationOf(Pos p) =>
+        tester
+                .widget<Container>(
+                  find
+                      .descendant(
+                        of: find.byKey(Key('cell_${p.row}_${p.col}')),
+                        matching: find.byType(Container),
+                      )
+                      .first,
+                )
+                .decoration
+            as BoxDecoration?;
+
+    // Default (dim on): the blocked overlay sits on the neighbor cell.
+    // Dim off removes it on every cartoon skin — the flag gates the shared
+    // fill branch, not the skin.
+    for (final tokens in [stickerTokens, candyTokens, comicTokens]) {
+      await pumpBoard(tester, placed: {guest: pos}, xMarks: {}, tokens: tokens);
+      expect(decorationOf(peer)!.color, cartoonBlockedOverlay);
+
+      // Dim off: no decoration at all — the room tile shows through.
+      await pumpBoard(
+        tester,
+        placed: {guest: pos},
+        xMarks: {},
+        dimRowsAndCols: false,
+        tokens: tokens,
+      );
+      expect(decorationOf(peer), isNull);
+    }
+  });
+
+  testWidgets('a marked cell semantics lists its marked guests (issue 131)', (
+    tester,
+  ) async {
+    final cell = _cleanCell(fixture);
+    String nameOf(String id) =>
+        fixture.suspects.firstWhere((s) => s.id == id).name;
+    await pumpBoard(
+      tester,
+      placed: {},
+      xMarks: {},
+      notes: {
+        's1': {cell},
+        's0': {cell},
+      },
+    );
+    final context = tester.element(
+      find.byKey(Key('cell_${cell.row}_${cell.col}')),
+    );
+    final l10n = AppLocalizations.of(context)!;
+    final semantics = tester.getSemantics(
+      find.byKey(Key('cell_${cell.row}_${cell.col}')),
+    );
+    expect(
+      semantics.label,
+      contains(l10n.stateNotes('${nameOf('s0')}, ${nameOf('s1')}')),
+    );
+  });
+
+  testWidgets('nine marks in one cell do not overflow at 2x text scale on '
+      '320x568 (issue 131)', (tester) async {
+    const g = 9;
+    final rooms = [
+      for (var i = 0; i < g; i++)
+        RoomDef(
+          id: 'r$i',
+          name: 'R$i',
+          cells: [for (var col = 0; col < g; col++) _p(i, col)],
+        ),
+    ];
+    await pumpBoard(
+      tester,
+      boardCase: CaseData(
+        seed: 91,
+        difficulty: Difficulty.hard,
+        rooms: rooms,
+        objects: const [],
+        suspects: [for (var i = 0; i < g; i++) Suspect(id: 's$i', name: 'S$i')],
+        victimPos: _p(8, 8),
+        murdererId: 's0',
+        clues: const [],
+        solution: {'s0': _p(0, 0)},
+      ),
+      placed: {},
+      xMarks: {},
+      notes: {
+        for (var i = 0; i < g; i++) 's$i': {_p(0, 0)},
+      },
+      textScale: 2.0,
+      view: const Size(320, 568),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Avatar), findsNWidgets(9));
+  });
+
+  testWidgets('marks never leave their cell or overlap each other on 5x5 '
+      'and 7x7 at 320x568 (issue 131)', (tester) async {
+    for (final c in [
+      fixture,
+      generateCase(difficulty: Difficulty.standard, seed: 3),
+    ]) {
+      final cell = _cleanCell(c);
+      await pumpBoard(
+        tester,
+        boardCase: c,
+        placed: {},
+        xMarks: {},
+        notes: {
+          for (final s in c.suspects) s.id: {cell},
+        },
+        view: const Size(320, 568),
+      );
+      final cellRect = _cellRectAt(tester, c, cell);
+      final rects = _avatarRects(tester);
+      expect(rects, hasLength(c.suspects.length));
+      for (final r in rects) {
+        expect(
+          _rectHolds(cellRect, r),
+          isTrue,
+          reason:
+              'a mark leaves its cell on a ${c.gridSize}x${c.gridSize} '
+              'board',
+        );
+      }
+      for (var i = 0; i < rects.length; i++) {
+        for (var j = i + 1; j < rects.length; j++) {
+          expect(
+            rects[i].overlaps(rects[j]),
+            isFalse,
+            reason:
+                'marks $i and $j overlap on a ${c.gridSize}x'
+                '${c.gridSize} board',
+          );
+        }
+      }
+    }
   });
 }

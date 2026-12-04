@@ -278,6 +278,12 @@ abstract class AppLocalizations {
   /// **'marked empty'**
   String get stateExcluded;
 
+  /// No description provided for @stateNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'maybe {names}'**
+  String stateNotes(String names);
+
   /// No description provided for @stateVictim.
   ///
   /// In en, this message translates to:
@@ -475,6 +481,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Place'**
   String get toolPlace;
+
+  /// No description provided for @toolNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get toolNotes;
 
   /// No description provided for @toolMark.
   ///

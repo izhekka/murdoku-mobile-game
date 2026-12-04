@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:murdoku/app.dart';
 import 'package:murdoku/core/format.dart';
 import 'package:murdoku/core/skins.dart';
+import 'package:murdoku/domain/game_logic.dart' show Tool;
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/localized_names.dart';
 import 'package:murdoku/domain/models.dart';
@@ -1837,6 +1838,170 @@ void main() {
       lessThanOrEqualTo(280 - 8 + 0.5),
       reason: 'the whole accuse pill is reachable by scrolling the strip',
     );
+  });
+
+  group('notes mode (issue 131)', () {
+    /// Non-victim cells outside the running case's solution, for note marks.
+    List<Pos> noteCells(CaseData c, [int count = 2]) => [
+      for (var row = 0; row < c.gridSize; row++)
+        for (var col = 0; col < c.gridSize; col++)
+          if ((row: row, col: col) != c.victimPos &&
+              !c.solution.values.contains((row: row, col: col)))
+            (row: row, col: col),
+    ].take(count).toList();
+
+    ListTile placeTile(WidgetTester tester) => tester.widget<ListTile>(
+      find
+          .ancestor(
+            of: find.descendant(
+              of: find.byType(ListTile),
+              matching: find.text(l10nOf(tester).toolPlace),
+            ),
+            matching: find.byType(ListTile),
+          )
+          .first,
+    );
+
+    ListTile notesTile(WidgetTester tester) => tester.widget<ListTile>(
+      find
+          .ancestor(
+            of: find.descendant(
+              of: find.byType(ListTile),
+              matching: find.text(l10nOf(tester).toolNotes),
+            ),
+            matching: find.byType(ListTile),
+          )
+          .first,
+    );
+
+    /// Switches to Notes through the real chooser UI.
+    Future<void> chooseNotes(WidgetTester tester) async {
+      final l10n = l10nOf(tester);
+      await tester.tap(find.byKey(const Key('tool_place')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.toolNotes));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Place is the default tool on a new case (issue 131)', (
+      tester,
+    ) async {
+      await pumpGame(tester);
+      expect(container.read(gameControllerProvider)!.tool, Tool.place);
+    });
+
+    testWidgets('the chooser opens from the first button with both rows and '
+        'a check on the active mode, en and ru (issue 131)', (tester) async {
+      for (final language in [
+        LanguageSetting.english,
+        LanguageSetting.russian,
+      ]) {
+        await pumpGame(tester, language: language);
+        final l10n = l10nOf(tester);
+
+        await tester.tap(find.byKey(const Key('tool_place')));
+        await tester.pumpAndSettle();
+        expect(find.byType(ListTile), findsNWidgets(2));
+        expect(
+          find.descendant(
+            of: find.byType(ListTile),
+            matching: find.text(l10n.toolPlace),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ListTile),
+            matching: find.text(l10n.toolNotes),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          placeTile(tester).trailing,
+          isA<Icon>().having((i) => i.icon, 'icon', Icons.check),
+          reason: 'Place is the active mode',
+        );
+        expect(notesTile(tester).trailing, isNull);
+
+        // Dismiss through the modal scrim.
+        await tester.tapAt(const Offset(20, 60));
+        await tester.pumpAndSettle();
+        expect(find.byType(ListTile), findsNothing);
+      }
+    });
+
+    testWidgets('picking Notes switches the tool, the button and the check '
+        '(issue 131)', (tester) async {
+      await pumpGame(tester);
+      final l10n = l10nOf(tester);
+      await chooseNotes(tester);
+
+      expect(container.read(gameControllerProvider)!.tool, Tool.notes);
+      expect(find.byIcon(Icons.edit_note), findsOneWidget);
+      expect(find.text(l10n.toolNotes), findsOneWidget);
+
+      // Reopening the chooser moves the check to the Notes row.
+      await tester.tap(find.byKey(const Key('tool_place')));
+      await tester.pumpAndSettle();
+      expect(
+        notesTile(tester).trailing,
+        isA<Icon>().having((i) => i.icon, 'icon', Icons.check),
+      );
+      expect(placeTile(tester).trailing, isNull);
+      await tester.tapAt(const Offset(20, 60));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('dragging across cells in Notes mode toggles every swept '
+        'cell (issue 131)', (tester) async {
+      await pumpGame(tester);
+      final notifier = container.read(gameControllerProvider.notifier);
+      notifier.selectSuspect('s0');
+      await tester.pumpAndSettle();
+      await chooseNotes(tester);
+
+      final cells = noteCells(currentCase());
+      final boardRect = tester.getRect(find.byKey(const Key('board_view')));
+      final cell = boardRect.width / currentCase().gridSize;
+      Offset center(Pos c) => Offset(
+        boardRect.left + (c.col + 0.5) * cell,
+        boardRect.top + (c.row + 0.5) * cell,
+      );
+      // Stepped drag: the first short move keeps the pointer inside
+      // cells[0] (pan detection reports the first move position), the
+      // second lands in cells[1].
+      final from = center(cells[0]);
+      final gesture = await tester.startGesture(from);
+      await gesture.moveBy((center(cells[1]) - from) / 3);
+      await gesture.moveBy((center(cells[1]) - from) * 2 / 3);
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(gameControllerProvider)!.notes['s0'],
+        cells.toSet(),
+      );
+    });
+
+    testWidgets('marks come back through save -> resume (issue 131)', (
+      tester,
+    ) async {
+      await pumpGame(tester);
+      final notifier = container.read(gameControllerProvider.notifier);
+      final cells = noteCells(currentCase());
+      notifier.selectSuspect('s0');
+      notifier.setTool(Tool.notes);
+      for (final c in cells) {
+        notifier.tapCell(c);
+      }
+      final saved = notifier.currentSave()!;
+      expect(saved.board.notes['s0'], cells.toSet());
+
+      notifier.resume(saved);
+      expect(container.read(gameControllerProvider)!.notes, {
+        's0': cells.toSet(),
+      });
+    });
   });
 }
 

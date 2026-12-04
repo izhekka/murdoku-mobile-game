@@ -46,6 +46,14 @@
   },
   "stateEmpty": "empty",
   "stateExcluded": "marked empty",
+  "stateNotes": "maybe {names}",
+  "@stateNotes": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "stateVictim": "victim",
   "victimName": "the victim",
   "dirNorth": "north",
@@ -218,6 +226,7 @@
   "accuse": "Accuse",
   "accuseTitle": "Who did it?",
   "toolPlace": "Place",
+  "toolNotes": "Notes",
   "toolMark": "Mark",
   "toolHint": "Hint",
   "toolAccuse": "Accuse",

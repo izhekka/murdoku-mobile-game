@@ -1,7 +1,7 @@
 import 'package:murdoku/domain/models.dart';
 
 /// Which board interaction is active.
-enum Tool { place, markX }
+enum Tool { place, markX, notes }
 
 /// True when [pos] can host [suspectId] right now: the cell must be free of
 /// other guests and must not be the victim's cell.

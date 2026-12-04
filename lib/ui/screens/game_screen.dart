@@ -251,7 +251,8 @@ class _GameScreenState extends ConsumerState<GameScreen>
         Difficulty.hard => l10n.difficultyHard,
       };
 
-  /// The mansion map, wired to the controller.
+  /// The mansion map, wired to the controller. While Notes is on the
+  /// row/column occupancy dimming is off (issue 131).
   Widget _board(GameState state) {
     return Padding(
       padding: const EdgeInsets.all(8),
@@ -259,6 +260,8 @@ class _GameScreenState extends ConsumerState<GameScreen>
         caseData: state.caseData,
         placed: state.placed,
         xMarks: state.xMarks,
+        notes: state.notes,
+        dimRowsAndCols: state.tool != Tool.notes,
         selectedSuspectId: state.selectedSuspectId,
         onCellTap: (p) => ref.read(gameControllerProvider.notifier).tapCell(p),
         onCellDrag: (p) {
@@ -298,6 +301,8 @@ class _GameScreenState extends ConsumerState<GameScreen>
     final tokens = SkinScope.maybeOf(context);
     final actions = tokens != null && tokens.isCartoon ? tokens.actions : null;
 
+    final (chooserIcon, chooserLabel) = _chooserVisual(state.tool, l10n);
+
     Widget toolButton(
       Tool tool,
       IconData icon,
@@ -316,12 +321,19 @@ class _GameScreenState extends ConsumerState<GameScreen>
     );
 
     return [
-      toolButton(
-        Tool.place,
-        Icons.person,
-        l10n.toolPlace,
-        tooltip: l10n.toolPlace,
+      // Issue 131: the first button is the mode chooser — it follows the
+      // mode that is on (Place or Notes), opens the chooser sheet, and is
+      // highlighted while either mode is on. The Place pill color and test
+      // key stay.
+      _MiniButton(
+        icon: chooserIcon,
+        label: chooserLabel,
+        tooltip: chooserLabel,
+        keyName: 'tool_place',
+        active: state.tool != Tool.markX,
         pillColor: _actionColor(actions, (a) => a.place),
+        tokens: tokens,
+        onPressed: () => _showToolChooser(l10n),
       ),
       toolButton(
         Tool.markX,
@@ -394,6 +406,25 @@ class _GameScreenState extends ConsumerState<GameScreen>
 
   Future<void> _showPauseMenu(AppLocalizations l10n) {
     return PauseMenuSheet.show(context, onAbandon: () => _confirmQuit(l10n));
+  }
+
+  /// The Place/Notes mode chooser (issue 131), built like the Hint sheet:
+  /// two rows with a check on the active mode; a tap closes and switches.
+  void _showToolChooser(AppLocalizations l10n) {
+    final notifier = ref.read(gameControllerProvider.notifier);
+    final active = ref.read(gameControllerProvider)?.tool ?? Tool.place;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _chooserRow(Tool.place, active, notifier, l10n, sheetContext),
+            _chooserRow(Tool.notes, active, notifier, l10n, sheetContext),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> showAccuseSheet() async {
@@ -656,7 +687,36 @@ const double _panelMinWidth = 300;
 String _toolKeyName(Tool tool) => switch (tool) {
   Tool.place => 'tool_place',
   Tool.markX => 'tool_mark',
+  Tool.notes => 'tool_notes',
 };
+
+/// Icon and label of the mode chooser button/sheet row for [tool]
+/// (issue 131).
+(IconData, String) _chooserVisual(Tool tool, AppLocalizations l10n) =>
+    switch (tool) {
+      Tool.notes => (Icons.edit_note, l10n.toolNotes),
+      _ => (Icons.person, l10n.toolPlace),
+    };
+
+/// One chooser sheet row: closes the sheet and switches the mode on tap.
+ListTile _chooserRow(
+  Tool tool,
+  Tool active,
+  GameNotifier notifier,
+  AppLocalizations l10n,
+  BuildContext sheetContext,
+) {
+  final (icon, label) = _chooserVisual(tool, l10n);
+  return ListTile(
+    leading: Icon(icon),
+    title: Text(label),
+    trailing: active == tool ? const Icon(Icons.check) : null,
+    onTap: () {
+      Navigator.of(sheetContext).pop();
+      notifier.setTool(tool);
+    },
+  );
+}
 
 /// The skin's color for one toolbar action; null keeps the classic scheme.
 Color? _actionColor(SkinActions? actions, Color Function(SkinActions) pick) =>

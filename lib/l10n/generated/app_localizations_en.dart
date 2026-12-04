@@ -104,6 +104,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stateExcluded => 'marked empty';
 
   @override
+  String stateNotes(String names) {
+    return 'maybe $names';
+  }
+
+  @override
   String get stateVictim => 'victim';
 
   @override
@@ -239,6 +244,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toolPlace => 'Place';
+
+  @override
+  String get toolNotes => 'Notes';
 
   @override
   String get toolMark => 'Mark';

@@ -200,6 +200,38 @@ void main() {
     expect(repo.loadActiveGame(), isNull);
   });
 
+  test('saved game round-trips its notes marks (issue 131)', () async {
+    final notes = <String, Set<Pos>>{
+      's2': {p(1, 1), p(2, 3)},
+      's4': {p(0, 2)},
+    };
+    final game = SavedGame(
+      caseData: fixtureCase(),
+      isDaily: false,
+      dailyDate: '',
+      board: BoardSnapshot(
+        placed: {'s0': p(0, 0)},
+        xMarks: {},
+        elapsed: const Duration(seconds: 10),
+        hintsUsed: 0,
+        wrongAccusations: 0,
+        notes: notes,
+      ),
+    );
+    await repo.saveActiveGame(game);
+    expect(repo.loadActiveGame()!.board.notes, notes);
+  });
+
+  test(
+    'a stored save without a notes key loads with no marks (issue 131)',
+    () async {
+      final legacy = fixtureGame().toJson();
+      (legacy['board'] as Map<String, Object?>).remove('notes');
+      await prefs.setString('murdoku.activeGame', jsonEncode(legacy));
+      expect(repo.loadActiveGame()!.board.notes, isEmpty);
+    },
+  );
+
   test('corrupt settings JSON returns defaults instead of throwing', () async {
     const key = 'murdoku.settings';
     await prefs.setString(key, '{not json');

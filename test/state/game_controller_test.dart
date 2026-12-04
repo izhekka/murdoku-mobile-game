@@ -15,6 +15,15 @@ import '../support/seeded_overrides.dart';
 
 Pos p(int row, int col) => (row: row, col: col);
 
+/// Non-victim cells outside the solution, for Notes-mode tests (issue 131).
+List<Pos> noteCells(CaseData c, [int count = 3]) => [
+  for (var row = 0; row < c.gridSize; row++)
+    for (var col = 0; col < c.gridSize; col++)
+      if ((row: row, col: col) != c.victimPos &&
+          !c.solution.values.contains((row: row, col: col)))
+        p(row, col),
+].take(count).toList();
+
 /// A deterministic easy case: same call the controller makes internally.
 final CaseData fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
 
@@ -196,6 +205,216 @@ void main() {
     expect(state.xMarks, {p(4, 0)});
     expect(state.elapsed, const Duration(seconds: 7));
     expect(state.phase, GamePhase.playing);
+  });
+
+  group('notes mode (issue 131)', () {
+    GameState startWithNotes(ProviderContainer container) {
+      final notifier = container.read(gameControllerProvider.notifier);
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      notifier.setTool(Tool.notes);
+      return container.read(gameControllerProvider)!;
+    }
+
+    test(
+      'a tap toggles the selected guest mark; an emptied guest drops out',
+      () async {
+        final container = await makeContainer();
+        addTearDown(container.dispose);
+        final notifier = container.read(gameControllerProvider.notifier);
+        startWithNotes(container);
+        final cell = noteCells(fixedCase)[0];
+
+        notifier.selectSuspect('s0');
+        notifier.tapCell(cell);
+        expect(container.read(gameControllerProvider)!.notes, {
+          's0': {cell},
+        });
+        notifier.tapCell(cell);
+        expect(
+          container.read(gameControllerProvider)!.notes,
+          isEmpty,
+          reason: 'a guest with no marks has no entry',
+        );
+      },
+    );
+
+    test('swept taps add every cell with no limit', () async {
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(gameControllerProvider.notifier);
+      startWithNotes(container);
+      final cells = noteCells(fixedCase);
+
+      notifier.selectSuspect('s0');
+      for (final cell in cells) {
+        notifier.tapCell(cell);
+      }
+      expect(
+        container.read(gameControllerProvider)!.notes['s0'],
+        cells.toSet(),
+      );
+    });
+
+    test('refusals: no selection, placed guest, victim, taken cell', () async {
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(gameControllerProvider.notifier);
+      startWithNotes(container);
+      final cell = noteCells(fixedCase)[0];
+
+      // No guest selected.
+      notifier.tapCell(cell);
+      expect(container.read(gameControllerProvider)!.notes, isEmpty);
+
+      // The selected guest is already placed.
+      notifier.selectSuspect('s0');
+      notifier.setTool(Tool.place);
+      notifier.tapCell(fixedCase.solution['s0']!);
+      notifier.setTool(Tool.notes);
+      notifier.tapCell(cell);
+      expect(container.read(gameControllerProvider)!.notes, isEmpty);
+
+      // The victim cell.
+      notifier.selectSuspect('s1');
+      notifier.tapCell(fixedCase.victimPos);
+      expect(container.read(gameControllerProvider)!.notes, isEmpty);
+
+      // A cell with a placed guest.
+      notifier.tapCell(fixedCase.solution['s0']!);
+      expect(container.read(gameControllerProvider)!.notes, isEmpty);
+    });
+
+    test('a mark and an X never share a cell, in both directions', () async {
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(gameControllerProvider.notifier);
+      startWithNotes(container);
+      final (a, b, c) = (
+        noteCells(fixedCase)[0],
+        noteCells(fixedCase)[1],
+        noteCells(fixedCase)[2],
+      );
+
+      // Adding a mark removes the X in that cell only.
+      notifier.setTool(Tool.markX);
+      notifier.tapCell(a);
+      notifier.tapCell(b);
+      notifier.selectSuspect('s0');
+      notifier.setTool(Tool.notes);
+      notifier.tapCell(a);
+      notifier.tapCell(c);
+      var state = container.read(gameControllerProvider)!;
+      expect(state.xMarks, {b});
+      expect(state.notes, {
+        's0': {a, c},
+      });
+
+      // Adding an X removes the marks in that cell only.
+      notifier.setTool(Tool.markX);
+      notifier.tapCell(a);
+      state = container.read(gameControllerProvider)!;
+      expect(state.xMarks, {a, b});
+      expect(state.notes, {
+        's0': {c},
+      });
+    });
+
+    test(
+      'hand placement clears the guest marks everywhere and the cell marks',
+      () async {
+        final container = await makeContainer();
+        addTearDown(container.dispose);
+        final notifier = container.read(gameControllerProvider.notifier);
+        startWithNotes(container);
+        final (a, b, c) = (
+          noteCells(fixedCase)[0],
+          noteCells(fixedCase)[1],
+          noteCells(fixedCase)[2],
+        );
+
+        // s0 marked at a and b; s1 marked at a, c and on s0's solution cell.
+        // Placing s0 there must remove s0's marks everywhere and every mark
+        // in the taken cell, keeping s1's marks at a and c.
+        notifier.selectSuspect('s0');
+        notifier.tapCell(a);
+        notifier.tapCell(b);
+        notifier.selectSuspect('s1');
+        notifier.tapCell(a);
+        notifier.tapCell(c);
+        notifier.tapCell(fixedCase.solution['s0']!);
+
+        notifier.setTool(Tool.place);
+        notifier.selectSuspect('s0');
+        notifier.tapCell(fixedCase.solution['s0']!);
+
+        final state = container.read(gameControllerProvider)!;
+        expect(state.placed['s0'], fixedCase.solution['s0']);
+        expect(state.notes.containsKey('s0'), isFalse);
+        expect(state.notes, {
+          's1': {a, c},
+        });
+      },
+    );
+
+    test('hintPlacement clears like a hand placement', () async {
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(gameControllerProvider.notifier);
+      startWithNotes(container);
+      final cell = noteCells(fixedCase)[0];
+
+      // The first hintable guest is s0 (nothing placed yet); s0 is marked
+      // elsewhere and s1 is marked on s0's solution cell.
+      notifier.selectSuspect('s0');
+      notifier.tapCell(cell);
+      notifier.selectSuspect('s1');
+      notifier.tapCell(fixedCase.solution['s0']!);
+
+      notifier.hintPlacement();
+
+      final state = container.read(gameControllerProvider)!;
+      expect(state.placed['s0'], fixedCase.solution['s0']);
+      expect(state.notes.containsKey('s0'), isFalse);
+      expect(state.notes, isEmpty, reason: 'the taken cell mark went too');
+    });
+
+    test('revealSolution and a new case start clear every mark', () async {
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(gameControllerProvider.notifier);
+      startWithNotes(container);
+      notifier.selectSuspect('s0');
+      notifier.tapCell(noteCells(fixedCase)[0]);
+      expect(container.read(gameControllerProvider)!.notes, isNotEmpty);
+
+      notifier.revealSolution();
+      expect(container.read(gameControllerProvider)!.notes, isEmpty);
+
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      final state = container.read(gameControllerProvider)!;
+      expect(state.notes, isEmpty);
+      expect(state.tool, Tool.place, reason: 'a new case resets the tool');
+    });
+
+    test('notes persist through currentSave -> resume', () async {
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+      startWithNotes(container);
+      final (a, b) = (noteCells(fixedCase)[0], noteCells(fixedCase)[1]);
+      notifier.selectSuspect('s0');
+      notifier.tapCell(a);
+      notifier.selectSuspect('s1');
+      notifier.tapCell(b);
+      await Future<void>.delayed(Duration.zero);
+
+      notifier.resume(repo.loadActiveGame()!);
+      expect(container.read(gameControllerProvider)!.notes, {
+        's0': {a},
+        's1': {b},
+      });
+    });
   });
 
   test(

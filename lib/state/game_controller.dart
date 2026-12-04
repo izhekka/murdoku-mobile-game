@@ -21,6 +21,7 @@ class GameState {
     required this.lockedSuspects,
     required this.selectedSuspectId,
     required this.tool,
+    required this.notes,
     required this.elapsed,
     required this.hintsUsed,
     required this.wrongAccusations,
@@ -36,6 +37,7 @@ class GameState {
   final Set<String> lockedSuspects; // Hint A placements cannot be moved
   final String? selectedSuspectId;
   final Tool tool;
+  final Map<String, Set<Pos>> notes; // Notes mode: guest id -> marked cells
   final Duration elapsed;
   final int hintsUsed;
   final int wrongAccusations;
@@ -56,6 +58,7 @@ class GameState {
     lockedSuspects: lockedSuspects,
     selectedSuspectId: selectedSuspectId ?? this.selectedSuspectId,
     tool: tool ?? this.tool,
+    notes: notes,
     elapsed: elapsed ?? this.elapsed,
     hintsUsed: hintsUsed,
     wrongAccusations: wrongAccusations,
@@ -75,6 +78,7 @@ class GameState {
     lockedSuspects: lockedSuspects,
     selectedSuspectId: null,
     tool: tool,
+    notes: notes,
     elapsed: elapsed,
     hintsUsed: hintsUsed,
     wrongAccusations: wrongAccusations,
@@ -91,12 +95,19 @@ class GameNotifier extends Notifier<GameState?> {
   Set<Pos> _xMarks = {};
   Set<String> _locked = {};
   Set<String> _eliminated = {};
+  Map<String, Set<Pos>> _notes = {};
   Duration _elapsed = Duration.zero;
   Tool _tool = Tool.place;
   int _hintsUsed = 0;
   int _wrongAccusations = 0;
   bool _isDaily = false;
   String _dailyDate = '';
+
+  /// Deep copy of a notes map: the state must not alias the mutable
+  /// backing fields (same discipline as `Map.of(_placed)`).
+  Map<String, Set<Pos>> _notesCopyOf(Map<String, Set<Pos>> notes) => {
+    for (final e in notes.entries) e.key: Set.of(e.value),
+  };
 
   @override
   GameState? build() => null;
@@ -186,6 +197,7 @@ class GameNotifier extends Notifier<GameState?> {
     _xMarks = {};
     _locked = {};
     _eliminated = {};
+    _notes = {};
     _elapsed = Duration.zero;
     _tool = Tool.place;
     _hintsUsed = 0;
@@ -205,6 +217,7 @@ class GameNotifier extends Notifier<GameState?> {
         lockedSuspects: Set.of(_locked),
         selectedSuspectId: selectedSuspectId,
         tool: _tool,
+        notes: _notesCopyOf(_notes),
         elapsed: _elapsed,
         hintsUsed: _hintsUsed,
         wrongAccusations: _wrongAccusations,
@@ -219,6 +232,7 @@ class GameNotifier extends Notifier<GameState?> {
     _xMarks = Set.of(g.board.xMarks);
     _locked = {}; // hints are not persisted as locked; board positions are
     _eliminated = Set.of(g.board.eliminatedSuspects);
+    _notes = _notesCopyOf(g.board.notes);
     _elapsed = g.board.elapsed;
     _hintsUsed = g.board.hintsUsed;
     _wrongAccusations = g.board.wrongAccusations;
@@ -250,6 +264,7 @@ class GameNotifier extends Notifier<GameState?> {
   void _tapWithTool(GameState s, Pos p) => switch (s.tool) {
     Tool.place => _tapPlace(s, p),
     Tool.markX => _toggleX(s, p),
+    Tool.notes => _toggleNote(s, p),
   };
 
   void _tapPlace(GameState s, Pos p) {
@@ -259,6 +274,10 @@ class GameNotifier extends Notifier<GameState?> {
     if (_tapOccupied(s, selected, p)) return;
     if (_canPlaceFresh(selected, p)) {
       _xMarks.remove(p);
+      // The placed guest's marks go everywhere and every mark in the taken
+      // cell goes (issue 131).
+      _notes.remove(selected);
+      _clearMarksAt(p);
       _placed[selected] = p;
       _afterMove(s);
     }
@@ -294,9 +313,51 @@ class GameNotifier extends Notifier<GameState?> {
 
   void _toggleX(GameState s, Pos p) {
     if (_placed.values.contains(p)) return; // never mark a suspect cell
-    if (!_xMarks.remove(p)) _xMarks.add(p);
+    if (!_xMarks.remove(p)) {
+      _xMarks.add(p);
+      _clearMarksAt(p); // a mark and an X never share a cell (issue 131)
+    }
     _afterMove(s);
   }
+
+  /// Notes-mode toggle (issue 131): the selected unplaced guest's mark on
+  /// [p] flips. Refused with no selection, a placed selected guest, on the
+  /// victim cell and on a cell with a placed guest.
+  void _toggleNote(GameState s, Pos p) {
+    final selected = s.selectedSuspectId;
+    if (selected == null) return;
+    if (!_noteTargetable(selected, p)) return;
+    if (_unmark(selected, p)) {
+      _afterMove(s);
+      return;
+    }
+    (_notes[selected] ??= {}).add(p);
+    _xMarks.remove(p); // a mark and an X never share a cell
+    _afterMove(s);
+  }
+
+  /// True when [p] may carry a mark for the unplaced guest [selected]:
+  /// not the victim's cell, no placed guest there.
+  bool _noteTargetable(String selected, Pos p) =>
+      !_placed.containsKey(selected) &&
+      p != _case.victimPos &&
+      !_placed.values.contains(p);
+
+  /// Removes [p] from [selected]'s marks; true when it was there. A guest
+  /// left without marks loses its entry.
+  bool _unmark(String selected, Pos p) {
+    final marks = _notes[selected];
+    if (marks == null || !marks.contains(p)) return false;
+    marks.remove(p);
+    if (marks.isEmpty) _notes.remove(selected);
+    return true;
+  }
+
+  /// Drops every mark at [p]; guests left without marks lose their entry.
+  void _clearMarksAt(Pos p) => _notes.removeWhere((_, marks) {
+    marks.remove(p);
+    return marks.isEmpty;
+  });
 
   void hintPlacement() {
     final s = _state;
@@ -306,6 +367,8 @@ class GameNotifier extends Notifier<GameState?> {
     if (unplaced == null) return; // board full or every target cell blocked
     final pos = _case.solution[unplaced]!;
     _xMarks.remove(pos);
+    _notes.remove(unplaced); // hint placement clears marks like a hand one
+    _clearMarksAt(pos);
     _placed[unplaced] = pos;
     _locked.add(unplaced);
     _hintsUsed++;
@@ -361,6 +424,7 @@ class GameNotifier extends Notifier<GameState?> {
     if (s == null || s.phase != GamePhase.playing) return;
     _placed = Map.of(_case.solution);
     _xMarks = {};
+    _notes = {};
     state = _compose(phase: GamePhase.revealed);
     unawaited(ref.read(prefsRepositoryProvider).clearActiveGame());
   }
@@ -399,6 +463,7 @@ class GameNotifier extends Notifier<GameState?> {
         hintsUsed: _hintsUsed,
         wrongAccusations: _wrongAccusations,
         eliminatedSuspects: Set.of(_eliminated),
+        notes: _notesCopyOf(_notes),
       ),
     );
   }

@@ -103,6 +103,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get stateExcluded => 'помечено пустым';
 
   @override
+  String stateNotes(String names) {
+    return 'возможно $names';
+  }
+
+  @override
   String get stateVictim => 'жертва';
 
   @override
@@ -238,6 +243,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get toolPlace => 'Поставить';
+
+  @override
+  String get toolNotes => 'Заметки';
 
   @override
   String get toolMark => 'Крестик';

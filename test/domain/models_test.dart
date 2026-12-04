@@ -296,6 +296,7 @@ void main() {
       int hintsUsed = 1,
       int wrongAccusations = 2,
       Set<String> eliminated = const {'s1'},
+      Map<String, Set<Pos>>? notes,
     }) => BoardSnapshot(
       placed: placed ?? {'s0': p(0, 0)},
       xMarks: xMarks ?? {p(3, 3)},
@@ -303,6 +304,7 @@ void main() {
       hintsUsed: hintsUsed,
       wrongAccusations: wrongAccusations,
       eliminatedSuspects: eliminated,
+      notes: notes ?? const {},
     );
 
     final base = snap();
@@ -324,5 +326,100 @@ void main() {
     expect(base, isNot(snap(wrongAccusations: 3)));
     expect(base, isNot(snap(eliminated: {'s2'})));
     expect(base, isNot(snap(eliminated: {})));
+
+    // Notes map (issue 131): deep per-guest set equality — same content
+    // equal regardless of set identity, different cells or guests are not.
+    expect(base, snap(notes: const {}));
+    final marked = snap(
+      notes: {
+        's2': {p(1, 1)},
+      },
+    );
+    expect(
+      marked,
+      snap(
+        notes: {
+          's2': {p(1, 1)},
+        },
+      ),
+    );
+    expect(
+      marked.hashCode,
+      snap(
+        notes: {
+          's2': {p(1, 1)},
+        },
+      ).hashCode,
+    );
+    expect(base, isNot(marked));
+    expect(
+      marked,
+      isNot(
+        snap(
+          notes: {
+            's2': {p(1, 2)},
+          },
+        ),
+      ),
+    );
+    expect(
+      marked,
+      isNot(
+        snap(
+          notes: {
+            's2': {p(1, 1)},
+            's3': {p(0, 0)},
+          },
+        ),
+      ),
+    );
+
+    // Empty-set entries compare as absent (hand-crafted save JSON only —
+    // the controller compacts emptied entries), so equal maps hash equal
+    // under different guest ids (review, issue 131).
+    final emptyA = snap(notes: {'s2': <Pos>{}});
+    final emptyB = snap(notes: {'s3': <Pos>{}});
+    expect(emptyA, emptyB);
+    expect(emptyA.hashCode, emptyB.hashCode);
   });
+
+  test('BoardSnapshot notes JSON round trip (issue 131)', () {
+    final notes = <String, Set<Pos>>{
+      's2': {p(1, 1), p(2, 3)},
+      's4': {p(0, 2)},
+    };
+    final restored = BoardSnapshot(
+      placed: {'s0': p(0, 0)},
+      xMarks: {},
+      elapsed: Duration.zero,
+      hintsUsed: 0,
+      wrongAccusations: 0,
+      notes: notes,
+    ).toJson();
+    expect(restored['notes'], {
+      's2': [
+        [1, 1],
+        [2, 3],
+      ],
+      's4': [
+        [0, 2],
+      ],
+    });
+    final back = BoardSnapshot.fromJson(restored);
+    expect(back.notes, notes);
+  });
+
+  test(
+    'a snapshot JSON without a notes key loads with no marks (issue 131)',
+    () {
+      final legacy = BoardSnapshot(
+        placed: {'s0': p(0, 0)},
+        xMarks: {p(3, 3)},
+        elapsed: const Duration(seconds: 1),
+        hintsUsed: 0,
+        wrongAccusations: 0,
+      ).toJson()..remove('notes');
+      expect(BoardSnapshot.fromJson(legacy).notes, isEmpty);
+    },
+  );
 }

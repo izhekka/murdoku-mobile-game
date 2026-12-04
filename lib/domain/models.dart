@@ -989,6 +989,7 @@ class BoardSnapshot {
     required this.hintsUsed,
     required this.wrongAccusations,
     this.eliminatedSuspects = const {},
+    this.notes = const {},
   });
 
   final Map<String, Pos> placed; // suspectId -> pos
@@ -997,6 +998,7 @@ class BoardSnapshot {
   final int hintsUsed;
   final int wrongAccusations;
   final Set<String> eliminatedSuspects; // Hint B exclusions
+  final Map<String, Set<Pos>> notes; // Notes mode: guest id -> marked cells
 
   @override
   bool operator ==(Object other) {
@@ -1008,6 +1010,7 @@ class BoardSnapshot {
       other.hintsUsed == hintsUsed,
       other.wrongAccusations == wrongAccusations,
       _setsEqual(other.eliminatedSuspects, eliminatedSuspects),
+      _notesEqual(other.notes, notes),
     ]);
   }
 
@@ -1021,6 +1024,13 @@ class BoardSnapshot {
     hintsUsed,
     wrongAccusations,
     Object.hashAllUnordered(eliminatedSuspects),
+    // Empty-set entries are ignored, mirroring _notesEqual: they compare
+    // as absent, so they must not split the hash (review, issue 131).
+    Object.hashAllUnordered([
+      for (final e in notes.entries)
+        if (e.value.isNotEmpty)
+          Object.hash(e.key, Object.hashAllUnordered(e.value)),
+    ]),
   );
 
   Map<String, Object?> toJson() => {
@@ -1030,6 +1040,10 @@ class BoardSnapshot {
     'hintsUsed': hintsUsed,
     'wrongAccusations': wrongAccusations,
     'eliminatedSuspects': eliminatedSuspects.toList(),
+    'notes': {
+      for (final e in notes.entries)
+        e.key: [for (final pos in e.value) posToJson(pos)],
+    },
   };
 
   factory BoardSnapshot.fromJson(Map<String, Object?> json) => BoardSnapshot(
@@ -1043,7 +1057,22 @@ class BoardSnapshot {
     eliminatedSuspects: (json['eliminatedSuspects'] as List? ?? [])
         .cast<String>()
         .toSet(),
+    notes: {
+      for (final e
+          in (json['notes'] as Map<String, Object?>? ?? const {}).entries)
+        e.key: (e.value as List).map((v) => posFromJson(v as List)).toSet(),
+    },
   );
+}
+
+/// Deep notes-map equality (issue 131): Dart sets compare by identity, so
+/// each guest's mark set compares via [_setsEqual].
+bool _notesEqual(Map<String, Set<Pos>> a, Map<String, Set<Pos>> b) {
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    if (!_setsEqual(b[entry.key] ?? const {}, entry.value)) return false;
+  }
+  return true;
 }
 
 /// True when every field-equality check in [checks] holds. The `==` helpers
