@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:murdoku/core/item_sets.dart';
-import 'package:murdoku/domain/deducer.dart' show deductionChainOrder;
-import 'package:murdoku/domain/game_logic.dart' show Tool, boardSolved;
+import 'package:murdoku/domain/board_rules.dart' show BoardTool, boardSolved;
+import 'package:murdoku/domain/deduction_engine.dart' show deductionChainOrder;
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/state/case_pool.dart';
@@ -19,7 +19,7 @@ import '../support/seeded_overrides.dart';
 Pos p(int row, int col) => (row: row, col: col);
 
 /// Non-victim cells outside the solution, for Notes-mode tests (issue 131).
-List<Pos> noteCells(CaseData c, [int count = 3]) => [
+List<Pos> noteCells(MurderCase c, [int count = 3]) => [
   for (var row = 0; row < c.gridSize; row++)
     for (var col = 0; col < c.gridSize; col++)
       if ((row: row, col: col) != c.victimPos &&
@@ -28,7 +28,7 @@ List<Pos> noteCells(CaseData c, [int count = 3]) => [
 ].take(count).toList();
 
 /// A deterministic easy case: same call the controller makes internally.
-final CaseData fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
+final MurderCase fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
 
 Future<ProviderContainer> makeContainer({DateTime Function()? clock}) async {
   SharedPreferences.setMockInitialValues({});
@@ -71,7 +71,7 @@ void main() {
     // No explicit seed: the container's forcedSeedProvider pin must supply 3,
     // so the case equals fixedCase instead of a Random()-fallback case.
     notifier.startNewCase(Difficulty.easy);
-    expect(container.read(gameControllerProvider)!.caseData, fixedCase);
+    expect(container.read(gameControllerProvider)!.murderCase, fixedCase);
   });
 
   test('a cozy-set start generates a cozy case (issue 137)', () async {
@@ -87,10 +87,10 @@ void main() {
 
     notifier.startNewCase(Difficulty.easy, seed: 3);
     final state = container.read(gameControllerProvider)!;
-    expect(state.caseData.itemSet, ItemSetSetting.cozy);
+    expect(state.murderCase.itemSet, ItemSetSetting.cozy);
     final allowed = cozySet.kinds.toSet();
     expect(
-      state.caseData.objects.every((o) => allowed.contains(o.kind)),
+      state.murderCase.objects.every((o) => allowed.contains(o.kind)),
       isTrue,
       reason: 'a cozy start places only cozy-set kinds',
     );
@@ -105,7 +105,7 @@ void main() {
     expect(container.read(gameControllerProvider), isNull);
     notifier.startNewCase(Difficulty.easy, seed: 3);
     final state = container.read(gameControllerProvider)!;
-    expect(state.caseData, fixedCase);
+    expect(state.murderCase, fixedCase);
     expect(state.phase, GamePhase.playing);
 
     for (final entry in fixedCase.solution.entries) {
@@ -138,7 +138,7 @@ void main() {
     notifier.startNewCase(Difficulty.easy, seed: 3);
     // A pre-existing X mark makes the "xMarks is empty" assertion
     // load-bearing (an empty-board start would satisfy it vacuously).
-    notifier.setTool(Tool.markX);
+    notifier.setTool(BoardTool.markX);
     notifier.tapCell(p(4, 0));
     expect(container.read(gameControllerProvider)!.xMarks, {p(4, 0)});
     final correct = notifier.accuse(fixedCase.murdererId);
@@ -235,7 +235,7 @@ void main() {
     final notifier = container.read(gameControllerProvider.notifier);
     notifier.startNewCase(Difficulty.easy, seed: 3);
 
-    notifier.setTool(Tool.markX);
+    notifier.setTool(BoardTool.markX);
     notifier.tapCell(p(4, 0));
     expect(container.read(gameControllerProvider)!.xMarks, {p(4, 0)});
     notifier.tapCell(p(4, 0));
@@ -250,7 +250,7 @@ void main() {
     notifier.startNewCase(Difficulty.easy, seed: 3);
     notifier.selectSuspect('s0');
     notifier.tapCell(fixedCase.solution['s0']!);
-    notifier.setTool(Tool.markX);
+    notifier.setTool(BoardTool.markX);
     notifier.tapCell(p(4, 0));
     for (var i = 0; i < 7; i++) {
       notifier.tick();
@@ -270,7 +270,7 @@ void main() {
     GameState startWithNotes(ProviderContainer container) {
       final notifier = container.read(gameControllerProvider.notifier);
       notifier.startNewCase(Difficulty.easy, seed: 3);
-      notifier.setTool(Tool.notes);
+      notifier.setTool(BoardTool.notes);
       return container.read(gameControllerProvider)!;
     }
 
@@ -327,9 +327,9 @@ void main() {
 
       // The selected guest is already placed.
       notifier.selectSuspect('s0');
-      notifier.setTool(Tool.place);
+      notifier.setTool(BoardTool.place);
       notifier.tapCell(fixedCase.solution['s0']!);
-      notifier.setTool(Tool.notes);
+      notifier.setTool(BoardTool.notes);
       notifier.tapCell(cell);
       expect(container.read(gameControllerProvider)!.notes, isEmpty);
 
@@ -355,11 +355,11 @@ void main() {
       );
 
       // Adding a mark removes the X in that cell only.
-      notifier.setTool(Tool.markX);
+      notifier.setTool(BoardTool.markX);
       notifier.tapCell(a);
       notifier.tapCell(b);
       notifier.selectSuspect('s0');
-      notifier.setTool(Tool.notes);
+      notifier.setTool(BoardTool.notes);
       notifier.tapCell(a);
       notifier.tapCell(c);
       var state = container.read(gameControllerProvider)!;
@@ -369,7 +369,7 @@ void main() {
       });
 
       // Adding an X removes the marks in that cell only.
-      notifier.setTool(Tool.markX);
+      notifier.setTool(BoardTool.markX);
       notifier.tapCell(a);
       state = container.read(gameControllerProvider)!;
       expect(state.xMarks, {a, b});
@@ -402,7 +402,7 @@ void main() {
         notifier.tapCell(c);
         notifier.tapCell(fixedCase.solution['s0']!);
 
-        notifier.setTool(Tool.place);
+        notifier.setTool(BoardTool.place);
         notifier.selectSuspect('s0');
         notifier.tapCell(fixedCase.solution['s0']!);
 
@@ -454,7 +454,7 @@ void main() {
       notifier.startNewCase(Difficulty.easy, seed: 3);
       final state = container.read(gameControllerProvider)!;
       expect(state.notes, isEmpty);
-      expect(state.tool, Tool.place, reason: 'a new case resets the tool');
+      expect(state.tool, BoardTool.place, reason: 'a new case resets the tool');
     });
 
     test('notes persist through currentSave -> resume', () async {
@@ -488,7 +488,7 @@ void main() {
       // A pre-change in-progress 6x6 case stamped difficulty.standard.
       await repo.saveActiveGame(
         SavedGame(
-          caseData: legacyStandardCase,
+          murderCase: legacyStandardCase,
           isDaily: false,
           dailyDate: '',
           board: BoardSnapshot(
@@ -505,7 +505,7 @@ void main() {
       notifier.resume(repo.loadActiveGame()!);
       final state = container.read(gameControllerProvider)!;
       expect(state.phase, GamePhase.playing);
-      expect(state.caseData.gridSize, 6);
+      expect(state.murderCase.gridSize, 6);
       expect(state.placed['s1'], legacyStandardCase.solution['s1']);
 
       // The restored board accepts moves across the whole stored 6x6 grid.
@@ -535,7 +535,7 @@ void main() {
 
       // Locked guest cannot be removed by tapping.
       notifier.selectSuspect(hintedSuspect);
-      notifier.setTool(Tool.place);
+      notifier.setTool(BoardTool.place);
       notifier.tapCell(state.placed[hintedSuspect]!);
       expect(
         container
@@ -751,7 +751,7 @@ void main() {
     // chain-solve), loaded the same way the legacy-save test loads it.
     await repo.saveActiveGame(
       SavedGame(
-        caseData: legacyStandardCase,
+        murderCase: legacyStandardCase,
         isDaily: false,
         dailyDate: '',
         board: BoardSnapshot(
@@ -779,12 +779,12 @@ void main() {
     addTearDown(container.dispose);
     final notifier = container.read(gameControllerProvider.notifier);
     notifier.startDaily('2026-11-19');
-    final first = container.read(gameControllerProvider)!.caseData;
+    final first = container.read(gameControllerProvider)!.murderCase;
     // The (date, case) cache write lands before the replay start reads it.
     await Future<void>.delayed(Duration.zero);
     notifier.quit();
     notifier.startDaily('2026-11-19');
-    final second = container.read(gameControllerProvider)!.caseData;
+    final second = container.read(gameControllerProvider)!.murderCase;
     expect(second.toJson(), equals(first.toJson()));
     expect(container.read(gameControllerProvider)!.isDaily, isTrue);
     expect(container.read(gameControllerProvider)!.dailyDate, '2026-11-19');
@@ -874,14 +874,14 @@ void main() {
     notifier.selectSuspect('s0');
     notifier.tapCell(fixedCase.solution['s0']!);
     notifier.selectSuspect('s1');
-    notifier.setTool(Tool.markX);
+    notifier.setTool(BoardTool.markX);
     final before = container.read(gameControllerProvider)!;
     expect(before.selectedSuspectId, 's1');
     expect(before.placed, containsPair('s0', fixedCase.solution['s0']));
 
     final cleared = before.clearSelection();
     expect(cleared.selectedSuspectId, isNull);
-    expect(cleared.caseData, before.caseData);
+    expect(cleared.murderCase, before.murderCase);
     expect(cleared.phase, before.phase);
     expect(cleared.placed, before.placed);
     expect(cleared.xMarks, before.xMarks);
@@ -910,7 +910,7 @@ void main() {
           'copyWith(null) keeps the old value; deselection is '
           'clearSelection()',
     );
-    expect(before.copyWith(tool: Tool.place).tool, Tool.place);
+    expect(before.copyWith(tool: BoardTool.place).tool, BoardTool.place);
     expect(
       before.copyWith(elapsed: const Duration(seconds: 9)).elapsed,
       const Duration(seconds: 9),
@@ -937,12 +937,12 @@ void main() {
     final state = container.read(gameControllerProvider)!;
     expect(state.phase, GamePhase.playing);
     expect(
-      state.caseData.seed,
+      state.murderCase.seed,
       1929240193, // re-measured 2026-12-04 for issue #98 (hard 9x9, tag 17)
       reason: 'the former corridor seed now plays its window-0 case',
     );
     expect(
-      state.caseData.clues.length,
+      state.murderCase.clues.length,
       inInclusiveRange(Difficulty.hard.minClues, Difficulty.hard.maxClues),
     );
   });
@@ -991,7 +991,7 @@ void main() {
       // forcedSeedProvider pins seed 3 (seededOverrides): the pool must
       // stay untouched and the start yield the deterministic seed-3 case.
       notifier.startNewCase(Difficulty.easy);
-      expect(container.read(gameControllerProvider)!.caseData, fixedCase);
+      expect(container.read(gameControllerProvider)!.murderCase, fixedCase);
       expect(repo.loadCasePool().byDifficulty[Difficulty.easy], [stocked]);
     });
 
@@ -1019,7 +1019,7 @@ void main() {
 
         notifier.startNewCase(Difficulty.easy);
         final state = container.read(gameControllerProvider)!;
-        expect(state.caseData, anyOf(a, b));
+        expect(state.murderCase, anyOf(a, b));
         expect(state.phase, GamePhase.playing);
         expect(state.placed, isEmpty);
         expect(state.xMarks, isEmpty);
@@ -1037,7 +1037,7 @@ void main() {
         expect(calls, [(Difficulty.easy, 10)]);
         final reloaded = repo.loadCasePool().byDifficulty[Difficulty.easy]!;
         expect(reloaded, hasLength(11));
-        expect(reloaded, contains(state.caseData == a ? b : a));
+        expect(reloaded, contains(state.murderCase == a ? b : a));
       },
     );
 
@@ -1050,7 +1050,7 @@ void main() {
       final state = container.read(gameControllerProvider)!;
       expect(state.phase, GamePhase.playing);
       expect(
-        state.caseData.clues.length,
+        state.murderCase.clues.length,
         inInclusiveRange(Difficulty.easy.minClues, Difficulty.easy.maxClues),
       );
       expect(
@@ -1091,7 +1091,7 @@ void main() {
         final entry = history.byDifficulty[Difficulty.easy]!.single;
         expect(entry.finished, isTrue);
         expect(entry.endedAtUtc, pinnedNow.toIso8601String());
-        expect(entry.game.caseData, fixedCase);
+        expect(entry.game.murderCase, fixedCase);
         expect(entry.game.board.placed, fixedCase.solution);
       },
     );
@@ -1125,7 +1125,7 @@ void main() {
         final notifier = container.read(gameControllerProvider.notifier);
 
         notifier.startNewCase(Difficulty.easy, seed: 3);
-        notifier.setTool(Tool.markX);
+        notifier.setTool(BoardTool.markX);
         notifier.tapCell(p(4, 0));
         notifier.quit();
         await Future<void>.delayed(Duration.zero);
@@ -1185,7 +1185,7 @@ void main() {
       final repo = container.read(prefsRepositoryProvider);
       final notifier = container.read(gameControllerProvider.notifier);
       final stored = SavedGame(
-        caseData: fixedCase,
+        murderCase: fixedCase,
         isDaily: false,
         dailyDate: '',
         board: BoardSnapshot(
@@ -1219,7 +1219,7 @@ void main() {
         final repo = container.read(prefsRepositoryProvider);
         final notifier = container.read(gameControllerProvider.notifier);
         final stored = SavedGame(
-          caseData: fixedCase,
+          murderCase: fixedCase,
           isDaily: true,
           dailyDate: '2026-12-04',
           board: BoardSnapshot(
@@ -1279,7 +1279,7 @@ void main() {
       final repo = container.read(prefsRepositoryProvider);
       final notifier = container.read(gameControllerProvider.notifier);
       final stored = SavedGame(
-        caseData: fixedCase,
+        murderCase: fixedCase,
         isDaily: false,
         dailyDate: '',
         board: BoardSnapshot(
@@ -1363,7 +1363,7 @@ void main() {
       final notifier = container.read(gameControllerProvider.notifier);
       await repo.saveActiveGame(
         SavedGame(
-          caseData: fixedCase,
+          murderCase: fixedCase,
           isDaily: false,
           dailyDate: '',
           board: BoardSnapshot(

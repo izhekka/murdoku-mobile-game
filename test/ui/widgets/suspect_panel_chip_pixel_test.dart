@@ -26,7 +26,7 @@ import 'package:murdoku/ui/widgets/suspect_panel.dart';
 /// paints strictly fewer pixels than a full-size dash.
 Pos p(int row, int col) => (row: row, col: col);
 
-final CaseData pixelCase = CaseData(
+final MurderCase pixelCase = MurderCase(
   seed: 5,
   difficulty: Difficulty.easy,
   rooms: [
@@ -174,7 +174,7 @@ void main() {
                   width: 320,
                   height: 640,
                   child: SuspectPanel(
-                    caseData: pixelCase,
+                    murderCase: pixelCase,
                     placed: const {},
                     selectedSuspectId: null,
                     onSuspectTap: (_) {},
@@ -370,7 +370,7 @@ void main() {
                 child: SizedBox(
                   width: 300,
                   child: SuspectPanel(
-                    caseData: pixelCase,
+                    murderCase: pixelCase,
                     placed: const {},
                     selectedSuspectId: selectedId,
                     onSuspectTap: (_) {},

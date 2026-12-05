@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/clue_eval.dart';
-import 'package:murdoku/domain/deducer.dart';
+import 'package:murdoku/domain/clue_evaluation.dart';
+import 'package:murdoku/domain/deduction_engine.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
 
 /// Issue 119: SameRoomAs, Seated and InLine — evaluator truth tables,
-/// deducer masks, solver agreement and JSON round-trips on a 3x3 fixture.
+/// engine masks, solver agreement and JSON round-trips on a 3x3 fixture.
 /// Rooms: r0 = {(0,0),(0,1),(1,0)}, r1 = {(0,2),(1,1),(1,2)},
 /// r2 = {(2,0),(2,1),(2,2)}; victim at (2,2); a chair at (1,1).
 void main() {
@@ -103,7 +103,7 @@ void main() {
       const Seated(suspectId: 's2', negated: true),
       const InLine(suspectId: 's1', index: 2, isCol: true, negated: false),
     ];
-    final c = CaseData(
+    final c = MurderCase(
       seed: 1,
       difficulty: Difficulty.easy,
       rooms: rooms,
@@ -118,7 +118,7 @@ void main() {
       clues: clues,
       solution: placement,
     );
-    final back = CaseData.fromJson(c.toJson());
+    final back = MurderCase.fromJson(c.toJson());
     expect(back.clues, clues);
     expect(back.clues.map((x) => x.hashCode), clues.map((x) => x.hashCode));
     expect(
@@ -128,18 +128,18 @@ void main() {
     );
   });
 
-  Map<String, Set<Pos>> filter(List<Clue> clues) => Deducer(
+  Map<String, Set<Pos>> filter(List<Clue> clues) => DeductionEngine(
     gridSize: 3,
     rooms: rooms,
     clues: clues,
     suspectIds: const ['s0', 's1', 's2'],
     victimPos: p(2, 2),
     objects: objects,
-    tier: DeduceTier.probes,
+    tier: DeductionTier.probes,
   ).filter();
 
   test(
-    'deducer: Seated negated drops the chair cell, InLine keeps the line',
+    'engine: Seated negated drops the chair cell, InLine keeps the line',
     () {
       final f = filter([
         const Seated(suspectId: 's0', negated: true),
@@ -151,7 +151,7 @@ void main() {
     },
   );
 
-  test('deducer: SameRoomAs is arc-consistent', () {
+  test('engine: SameRoomAs is arc-consistent', () {
     // s1 confined to room r2 (row 2), so s0 must also be in r2.
     final f = filter([
       const InLine(suspectId: 's1', index: 2, isCol: false, negated: false),

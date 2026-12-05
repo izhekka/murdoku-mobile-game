@@ -18,7 +18,7 @@ void main() {
       () {
         var maxFill = 0.0;
         for (var seed = 0; seed <= 150; seed++) {
-          final CaseData c;
+          final MurderCase c;
           try {
             c = generateCase(difficulty: d, seed: seed);
           } on StateError {

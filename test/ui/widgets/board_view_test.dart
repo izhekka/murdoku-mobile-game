@@ -9,7 +9,7 @@ import 'package:murdoku/ui/widgets/avatar.dart';
 import 'package:murdoku/ui/widgets/board_view.dart';
 import 'package:murdoku/ui/widgets/item_sprite.dart';
 
-final CaseData fixture = generateCase(difficulty: Difficulty.easy, seed: 3);
+final MurderCase fixture = generateCase(difficulty: Difficulty.easy, seed: 3);
 
 Widget wrap(Widget child, {double textScale = 1.0, SkinTokens? tokens}) =>
     MaterialApp(
@@ -29,7 +29,7 @@ Widget wrap(Widget child, {double textScale = 1.0, SkinTokens? tokens}) =>
 
 Future<void> pumpBoard(
   WidgetTester tester, {
-  CaseData? boardCase,
+  MurderCase? boardCase,
   required Map<String, Pos> placed,
   required Set<Pos> xMarks,
   Map<String, Set<Pos>> notes = const {},
@@ -49,7 +49,7 @@ Future<void> pumpBoard(
   await tester.pumpWidget(
     wrap(
       BoardView(
-        caseData: boardCase ?? fixture,
+        murderCase: boardCase ?? fixture,
         placed: placed,
         xMarks: xMarks,
         notes: notes,
@@ -80,7 +80,7 @@ Pos _p(int row, int col) => (row: row, col: col);
 
 /// The first furniture-free non-victim cell of [c] — a clean surface for
 /// the notes-marks layout assertions (issue 131).
-Pos _cleanCell(CaseData c) => [
+Pos _cleanCell(MurderCase c) => [
   for (var row = 0; row < c.gridSize; row++)
     for (var col = 0; col < c.gridSize; col++)
       if (c.objects.every((o) => o.pos != (row: row, col: col)) &&
@@ -89,7 +89,7 @@ Pos _cleanCell(CaseData c) => [
 ].first;
 
 /// The board-space rect of cell [pos] of case [c] in global coordinates.
-Rect _cellRectAt(WidgetTester tester, CaseData c, Pos pos) {
+Rect _cellRectAt(WidgetTester tester, MurderCase c, Pos pos) {
   final boardRect = tester.getRect(find.byKey(const Key('board_view')));
   final cell = boardRect.width / c.gridSize;
   return Rect.fromLTWH(
@@ -117,7 +117,7 @@ Pos roomAnchor(int i) {
 /// A minimal classic case: a real-shaped partition with an unoccupiable item
 /// sitting on room r0's badge anchor cell, so the badge-vs-item stacking is
 /// exercised.
-CaseData _badgeAnchorCase() {
+MurderCase _badgeAnchorCase() {
   const g = 5;
   final rooms = _roomsFor(g, {
     'r0': [_p(0, 0), _p(0, 1), _p(0, 2), _p(1, 0), _p(1, 1)],
@@ -135,7 +135,7 @@ CaseData _badgeAnchorCase() {
       _p(4, 4),
     ],
   });
-  return CaseData(
+  return MurderCase(
     seed: 90,
     difficulty: Difficulty.easy,
     rooms: rooms,
@@ -150,7 +150,7 @@ CaseData _badgeAnchorCase() {
 
 /// Board room tiling: [layout]'s rooms plus filler rooms covering every
 /// other cell of the G×G board, split into scan-order chunks so the list
-/// carries EXACTLY [g] rooms — `CaseData.gridSize` derives from
+/// carries EXACTLY [g] rooms — `MurderCase.gridSize` derives from
 /// `rooms.length` (issue 93), so a rendered case must be tiled with
 /// exactly g rooms. Same-room/boundary logic only needs a fully tiled
 /// board; which filler room a boundary cell belongs to is irrelevant
@@ -870,7 +870,7 @@ void main() {
     });
     await pumpBoard(
       tester,
-      boardCase: CaseData(
+      boardCase: MurderCase(
         seed: 1,
         difficulty: Difficulty.easy,
         rooms: rooms,
@@ -1206,7 +1206,7 @@ void main() {
     ];
     await pumpBoard(
       tester,
-      boardCase: CaseData(
+      boardCase: MurderCase(
         seed: 91,
         difficulty: Difficulty.hard,
         rooms: rooms,

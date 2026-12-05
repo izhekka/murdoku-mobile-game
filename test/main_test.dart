@@ -55,7 +55,7 @@ void main() {
       // unaffected (and none happen here — see the issue-48 test below).
       providerOverrides: [
         casePoolBatchProvider.overrideWithValue(
-          (difficulty, count) async => const <CaseData>[],
+          (difficulty, count) async => const <MurderCase>[],
         ),
       ],
     );
@@ -88,7 +88,7 @@ void main() {
       // generation-free; the no-case-start contract below is unaffected.
       providerOverrides: [
         casePoolBatchProvider.overrideWithValue(
-          (difficulty, count) async => const <CaseData>[],
+          (difficulty, count) async => const <MurderCase>[],
         ),
       ],
     );

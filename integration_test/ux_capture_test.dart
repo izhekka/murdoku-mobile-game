@@ -122,12 +122,12 @@ void main() {
       final container = containerOf(tester);
       final state = container.read(gameControllerProvider)!;
       final boardRect = tester.getRect(find.byKey(const Key('board_view')));
-      final cell = boardRect.width / state.caseData.gridSize;
+      final cell = boardRect.width / state.murderCase.gridSize;
       Offset cellCenter(int row, int col) => Offset(
         boardRect.left + (col + 0.5) * cell,
         boardRect.top + (row + 0.5) * cell,
       );
-      for (final entry in state.caseData.solution.entries) {
+      for (final entry in state.murderCase.solution.entries) {
         container
             .read(gameControllerProvider.notifier)
             .selectSuspect(entry.key);
@@ -291,8 +291,8 @@ void main() {
       expect(find.text(l10n.accuseTitle), findsOneWidget);
       await shot('game_accuse_$p');
       final state = containerOf(tester).read(gameControllerProvider)!;
-      final names = NameForms.forLocale(l10n.localeName, state.caseData);
-      await tester.tap(find.text(names.nom(state.caseData.murdererId)).last);
+      final names = NameForms.forLocale(l10n.localeName, state.murderCase);
+      await tester.tap(find.text(names.nom(state.murderCase.murdererId)).last);
       await tester.pumpAndSettle();
       expect(find.text(l10n.victoryTitle), findsOneWidget);
       await shot('game_win_$p');

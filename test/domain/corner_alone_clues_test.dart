@@ -1,17 +1,17 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/clue_eval.dart';
-import 'package:murdoku/domain/deducer.dart';
+import 'package:murdoku/domain/clue_evaluation.dart';
+import 'package:murdoku/domain/deduction_engine.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
 
-/// Issue 129: InCorner and AloneInRoom agree across clue_eval, solver and
-/// deducer, and survive a JSON round trip.
+/// Issue 129: InCorner and AloneInRoom agree across clue_evaluation, solver and
+/// engine, and survive a JSON round trip.
 void main() {
   Pos p(int row, int col) => (row: row, col: col);
 
-  Map<String, Object?> fixtureJson() => CaseData(
+  Map<String, Object?> fixtureJson() => MurderCase(
     seed: 1,
     difficulty: Difficulty.easy,
     rooms: [
@@ -78,14 +78,14 @@ void main() {
     cap: 1000,
   );
 
-  Deducer deducer(List<Clue> clues) => Deducer(
+  DeductionEngine engine(List<Clue> clues) => DeductionEngine(
     gridSize: 4,
     rooms: rooms,
     clues: clues,
     suspectIds: ids,
     victimPos: victim,
     objects: const [],
-    tier: DeduceTier.probes,
+    tier: DeductionTier.probes,
   );
 
   Iterable<Clue> allClues() sync* {
@@ -97,7 +97,7 @@ void main() {
     }
   }
 
-  test('eval, solver and deducer agree on every placement', () {
+  test('eval, solver and engine agree on every placement', () {
     final all = placements();
     expect(all, isNotEmpty);
     for (final clue in allClues()) {
@@ -113,7 +113,7 @@ void main() {
             at,
       ];
       expect(solverCount([clue]), holding.length, reason: '$clue');
-      final filter = deducer([clue]).filter();
+      final filter = engine([clue]).filter();
       for (final at in holding) {
         for (final id in ids) {
           expect(filter[id], contains(at[id]), reason: '$clue keeps $id');
@@ -122,18 +122,18 @@ void main() {
     }
   });
 
-  test('deducer narrows a corner card to the room corners', () {
+  test('engine narrows a corner card to the room corners', () {
     final clues = <Clue>[
       const InCorner(suspectId: 's0', negated: false),
       const AloneInRoom(suspectId: 's1', negated: false),
     ];
-    final trace = deducer(clues).filter();
+    final trace = engine(clues).filter();
     expect(trace['s0'], everyElement((Pos c) => isRoomCorner(rooms, c)));
   });
 
   test('both kinds round-trip through JSON; unknown types still throw', () {
     final json = {'type': 'inCorner', 'suspectId': 's0', 'negated': true};
-    final back = CaseData.fromJson({
+    final back = MurderCase.fromJson({
       ...fixtureJson(),
       'clues': [
         json,

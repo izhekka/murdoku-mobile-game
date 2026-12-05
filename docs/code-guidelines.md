@@ -48,6 +48,50 @@ SOLID is applied the Flutter way, not as Java ceremony:
   (`core/`, `domain/`, `state/`, `storage/`, `ui/screens/`, `ui/widgets/`,
   `l10n/`); domain rules live in `lib/domain/`, never in widgets.
 
+### Clean-code naming bar (issue #139, ADR 0024)
+
+The conventions above fix spelling; this bar fixes meaning. It applies to
+every new declaration, and the existing code was renamed to it in the
+issue-#139 sweep. Each principle is grounded with a real before→after from
+that sweep.
+
+1. **Names reveal intention.** A name says what the thing is for, not just
+   its type or mechanism: `enum Tool` named nothing — the board's
+   interaction mode — so it is `enum BoardTool`.
+2. **Full words beat letters and abbreviations.** `clue_eval.dart` →
+   `clue_evaluation.dart`; the `_manhattan(Pos a, Pos b)` helper →
+   `_manhattanDistance(Pos from, Pos to)`; the `fromName` builders'
+   `(d) => d.name` → `(difficulty) => difficulty.name`. Conventional short
+   names stay where the context carries them: loop indices
+   (`for (var i = 0; ...)`) and trivial same-line lambdas
+   (`(c) => c.toJson()`).
+3. **Every public member is self-documenting — the member name and its
+   parameter names reflect the matter.** `bool canPlace(CaseData c, …)`
+   forced every reader into the body; the sweep made it
+   `bool canPlace(MurderCase murderCase, Map<String, Pos> placed, …)`.
+   Doc comments carry only what a name cannot (units, invariants,
+   polarity); they are never a substitute for a well-named member —
+   `public_member_api_docs` was offered and declined for exactly that
+   reason (ADR 0024).
+4. **Use the domain vocabulary.** The game speaks of guests, rooms, clues,
+   the victim, and the murder case: `CaseData` → `MurderCase`.
+5. **Names are searchable.** A grep for the concept finds the whole family:
+   `Deducer`/`DeduceTier`/`DeduceRule`/`DeduceStep` →
+   `DeductionEngine`/`DeductionTier`/`DeductionRule`/`DeductionStep`;
+   the terse `_Env`/`_Mask`/`_State` → `_CaseEnvironment`/`_CandidateMask`/
+   `_DeductionState`.
+6. **No empty suffixes.** `Data`, `Info`, `Mgr` carry nothing the rest of
+   the name doesn't: `CaseData`'s `Data` said nothing → `MurderCase`;
+   `_Prepared` → `_GeneratedLayout`.
+7. **Files are named for their primary declaration.** `game_logic.dart` (a
+   grab-bag) → `board_rules.dart`; `deducer.dart` → `deduction_engine.dart`.
+8. **Recognized idioms keep their meaning.** An extension cannot reuse the
+   extended type's name in the same library, so the `X` suffix stays on the
+   kept extensions — `DifficultyX` on `Difficulty`, `DirectionX` on
+   `Direction`, `ObjectKindX` on `ObjectKind`, and `ItemSetX` on
+   `ItemSetSetting`: each reads "extension on <type>" and is not an empty
+   suffix.
+
 ## 3. Imports, directives, and comments
 
 - **Always package imports** for anything under `lib/` — relative
@@ -77,8 +121,14 @@ SOLID is applied the Flutter way, not as Java ceremony:
   omit it — a redundant argument lies about intent (readers assume the
   explicit value differs from the default).
 - Constructor parameters that are unused are dead weight; drop them.
-
-## 5. Async discipline
+- Annotate public APIs (`type_annotate_public_apis`, issue #139): every
+  public member declares its type explicitly — the signature is the
+  contract, inference hides it.
+- Declare locals `final` unless they are reassigned
+  (`prefer_final_locals`, issue #139): a reassigned local is the only one
+  that needs `var`.
+- Raw generic types are analyzer errors (`strict-raw-types` language mode,
+  issue #139): `List` alone hides the element type.
 
 - Never drop a `Future`: `await` it, or hand it to `unawaited(...)` when
   fire-and-forget is intended. Silent futures swallow errors.
@@ -312,6 +362,9 @@ easy 1–4 → 5, 15–19 → 20; standard 1–4 → 5, 28–43 → 44; hard 1�
 | `always_declare_return_types` | §4 Types and dynamism |
 | `use_super_parameters` | §4 Types and dynamism |
 | `prefer_final_in_for_each` | §4 Types and dynamism |
+| `prefer_final_locals` | §4 Types and dynamism |
+| `type_annotate_public_apis` | §4 Types and dynamism |
+| `strict-raw-types` (analyzer language mode) | §4 Types and dynamism |
 | `always_use_package_imports` | §3 Imports, directives, and comments |
 | `directives_ordering` | §3 Imports, directives, and comments |
 | `dangling_library_doc_comments` | §3 Imports, directives, and comments |

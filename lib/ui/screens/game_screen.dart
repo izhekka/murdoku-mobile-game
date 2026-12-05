@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:murdoku/core/format.dart';
 import 'package:murdoku/core/skins.dart';
-import 'package:murdoku/domain/game_logic.dart' show Tool, boardSolved;
+import 'package:murdoku/domain/board_rules.dart' show BoardTool, boardSolved;
 import 'package:murdoku/domain/localized_names.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
@@ -67,13 +67,13 @@ class _GameScreenState extends ConsumerState<GameScreen>
 
     if (state == null) return _noActiveCaseScaffold(l10n);
 
-    final difficultyLabel = _difficultyLabel(l10n, state.caseData.difficulty);
+    final difficultyLabel = _difficultyLabel(l10n, state.murderCase.difficulty);
     final board = _board(state);
 
     // The running case's own item set (issue 137) feeds every ItemSprite
     // below — the case renders its own art even after the setting flips.
     return ItemSetScope(
-      itemSet: state.caseData.itemSet,
+      itemSet: state.murderCase.itemSet,
       child: Scaffold(
         appBar: AppBar(
           leading: IconButton(
@@ -93,7 +93,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
             IconButton(
               icon: const Icon(Icons.menu_book),
               tooltip: l10n.legendTitle,
-              onPressed: () => showLegendSheet(context, state.caseData),
+              onPressed: () => showLegendSheet(context, state.murderCase),
             ),
             IconButton(
               icon: const Icon(Icons.pause),
@@ -225,8 +225,8 @@ class _GameScreenState extends ConsumerState<GameScreen>
 
   /// True when [prev] was unsolved and [next] just became fully placed.
   bool _transitionedToSolved(GameState? prev, GameState next) {
-    final wasSolved = prev != null && boardSolved(prev.caseData, prev.placed);
-    return boardSolved(next.caseData, next.placed) && !wasSolved;
+    final wasSolved = prev != null && boardSolved(prev.murderCase, prev.placed);
+    return boardSolved(next.murderCase, next.placed) && !wasSolved;
   }
 
   /// The placeholder shown with no case in play.
@@ -263,16 +263,16 @@ class _GameScreenState extends ConsumerState<GameScreen>
     return Padding(
       padding: const EdgeInsets.all(8),
       child: BoardView(
-        caseData: state.caseData,
+        murderCase: state.murderCase,
         placed: state.placed,
         xMarks: state.xMarks,
         notes: state.notes,
-        dimRowsAndCols: state.tool != Tool.notes,
+        dimRowsAndCols: state.tool != BoardTool.notes,
         selectedSuspectId: state.selectedSuspectId,
         onCellTap: (p) => ref.read(gameControllerProvider.notifier).tapCell(p),
         onCellDrag: (p) {
           final notifier = ref.read(gameControllerProvider.notifier);
-          if (state.tool != Tool.place) notifier.tapCell(p);
+          if (state.tool != BoardTool.place) notifier.tapCell(p);
         },
       ),
     );
@@ -284,7 +284,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
   /// the default header.
   Widget _panel(GameState state, {bool showHeader = true}) {
     return SuspectPanel(
-      caseData: state.caseData,
+      murderCase: state.murderCase,
       placed: state.placed,
       selectedSuspectId: state.selectedSuspectId,
       showHeader: showHeader,
@@ -310,7 +310,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
     final (chooserIcon, chooserLabel) = _chooserVisual(state.tool, l10n);
 
     Widget toolButton(
-      Tool tool,
+      BoardTool tool,
       IconData icon,
       String label, {
       required String tooltip,
@@ -336,13 +336,13 @@ class _GameScreenState extends ConsumerState<GameScreen>
         label: chooserLabel,
         tooltip: chooserLabel,
         keyName: 'tool_place',
-        active: state.tool != Tool.markX,
+        active: state.tool != BoardTool.markX,
         pillColor: _actionColor(actions, (a) => a.place),
         tokens: tokens,
         onPressed: () => _showToolChooser(l10n),
       ),
       toolButton(
-        Tool.markX,
+        BoardTool.markX,
         Icons.close,
         l10n.toolMark,
         tooltip: l10n.toolMarkTooltip,
@@ -418,15 +418,15 @@ class _GameScreenState extends ConsumerState<GameScreen>
   /// two rows with a check on the active mode; a tap closes and switches.
   void _showToolChooser(AppLocalizations l10n) {
     final notifier = ref.read(gameControllerProvider.notifier);
-    final active = ref.read(gameControllerProvider)?.tool ?? Tool.place;
+    final active = ref.read(gameControllerProvider)?.tool ?? BoardTool.place;
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _chooserRow(Tool.place, active, notifier, l10n, sheetContext),
-            _chooserRow(Tool.notes, active, notifier, l10n, sheetContext),
+            _chooserRow(BoardTool.place, active, notifier, l10n, sheetContext),
+            _chooserRow(BoardTool.notes, active, notifier, l10n, sheetContext),
           ],
         ),
       ),
@@ -439,7 +439,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
     final accused = await showModalBottomSheet<String>(
       context: context,
       builder: (sheetContext) => AccuseSheet(
-        caseData: state.caseData,
+        murderCase: state.murderCase,
         eliminatedSuspects: state.eliminatedSuspects,
       ),
     );
@@ -462,7 +462,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
   /// The wrong-suspect snackbar with the accused's localized name.
   void _showAlibi(GameState state, String accused) {
     final l10n = AppLocalizations.of(context)!;
-    final names = NameForms.forLocale(l10n.localeName, state.caseData);
+    final names = NameForms.forLocale(l10n.localeName, state.murderCase);
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(l10n.alibi(names.nom(accused)))));
   }
@@ -474,7 +474,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
       ref
           .read(statsControllerProvider.notifier)
           .recordWin(
-            difficulty: won.caseData.difficulty,
+            difficulty: won.murderCase.difficulty,
             time: won.elapsed,
             mistakes: won.wrongAccusations,
             isDaily: won.isDaily,
@@ -486,7 +486,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
       barrierDismissible: false,
       builder: (dialogContext) => VictoryDialog(
         elapsed: won.elapsed,
-        difficulty: won.caseData.difficulty,
+        difficulty: won.murderCase.difficulty,
         wrongAccusations: won.wrongAccusations,
       ),
     );
@@ -700,24 +700,24 @@ const double _panelMinHeight = 72;
 const double _panelMinWidth = 300;
 
 /// The test key of a tool button, matching the tool's name.
-String _toolKeyName(Tool tool) => switch (tool) {
-  Tool.place => 'tool_place',
-  Tool.markX => 'tool_mark',
-  Tool.notes => 'tool_notes',
+String _toolKeyName(BoardTool tool) => switch (tool) {
+  BoardTool.place => 'tool_place',
+  BoardTool.markX => 'tool_mark',
+  BoardTool.notes => 'tool_notes',
 };
 
 /// Icon and label of the mode chooser button/sheet row for [tool]
 /// (issue 131).
-(IconData, String) _chooserVisual(Tool tool, AppLocalizations l10n) =>
+(IconData, String) _chooserVisual(BoardTool tool, AppLocalizations l10n) =>
     switch (tool) {
-      Tool.notes => (Icons.edit_note, l10n.toolNotes),
+      BoardTool.notes => (Icons.edit_note, l10n.toolNotes),
       _ => (Icons.person, l10n.toolPlace),
     };
 
 /// One chooser sheet row: closes the sheet and switches the mode on tap.
 ListTile _chooserRow(
-  Tool tool,
-  Tool active,
+  BoardTool tool,
+  BoardTool active,
   GameNotifier notifier,
   AppLocalizations l10n,
   BuildContext sheetContext,

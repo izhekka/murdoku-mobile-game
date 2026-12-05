@@ -10,6 +10,8 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  language:
+    strict-raw-types: true
   exclude:
     - build/**
     - android/**
@@ -31,6 +33,8 @@ linter:
     - always_declare_return_types
     - use_super_parameters
     - prefer_final_in_for_each
+    - prefer_final_locals
+    - type_annotate_public_apis
 
     # Imports, directives, comments
     - always_use_package_imports

@@ -32,7 +32,7 @@ class Settings {
   final SkinSetting skin;
 
   /// The item-art set for NEWLY generated cases (issue 137); running cases
-  /// keep their own set (`CaseData.itemSet`).
+  /// keep their own set (`MurderCase.itemSet`).
   final ItemSetSetting itemSet;
 
   @override
@@ -152,13 +152,13 @@ class Stats {
 
 class SavedGame {
   const SavedGame({
-    required this.caseData,
+    required this.murderCase,
     required this.isDaily,
     required this.dailyDate,
     required this.board,
   });
 
-  final CaseData caseData;
+  final MurderCase murderCase;
   final bool isDaily;
   final String
   dailyDate; // yyyy-mm-dd UTC the daily was started, '' if not daily
@@ -168,7 +168,7 @@ class SavedGame {
   bool operator ==(Object other) {
     if (other is! SavedGame) return false;
     return _allEqual([
-      other.caseData == caseData,
+      other.murderCase == murderCase,
       other.isDaily == isDaily,
       other.dailyDate == dailyDate,
       other.board == board,
@@ -176,11 +176,13 @@ class SavedGame {
   }
 
   @override
-  int get hashCode => Object.hash(caseData, isDaily, dailyDate, board);
+  int get hashCode => Object.hash(murderCase, isDaily, dailyDate, board);
 
   Map<String, Object?> toJson() => {
     'v': 1,
-    'caseData': caseData.toJson(),
+    // Stored wire key predates the MurderCase rename (issue #139) — never
+    // change it: stored saves must load.
+    'caseData': murderCase.toJson(),
     'isDaily': isDaily,
     'dailyDate': dailyDate,
     'board': board.toJson(),
@@ -208,7 +210,7 @@ class SavedGame {
       return null;
     }
     return SavedGame(
-      caseData: CaseData.fromJson(caseJson),
+      murderCase: MurderCase.fromJson(caseJson),
       isDaily: _boolOr(json, 'isDaily', false),
       dailyDate: _stringOr(json, 'dailyDate', ''),
       board: BoardSnapshot.fromJson(boardJson),
@@ -228,7 +230,7 @@ class CasePool {
 
   static const CasePool empty = CasePool();
 
-  final Map<Difficulty, List<CaseData>> byDifficulty;
+  final Map<Difficulty, List<MurderCase>> byDifficulty;
 
   @override
   bool operator ==(Object other) =>
@@ -239,11 +241,14 @@ class CasePool {
   /// listEquals. A missing key and an explicitly empty list mean the same
   /// (the empty pool for that difficulty).
   static bool _poolsEqual(
-    Map<Difficulty, List<CaseData>> a,
-    Map<Difficulty, List<CaseData>> b,
+    Map<Difficulty, List<MurderCase>> a,
+    Map<Difficulty, List<MurderCase>> b,
   ) {
     for (final d in Difficulty.values) {
-      if (!listEquals(a[d] ?? const <CaseData>[], b[d] ?? const <CaseData>[])) {
+      if (!listEquals(
+        a[d] ?? const <MurderCase>[],
+        b[d] ?? const <MurderCase>[],
+      )) {
         return false;
       }
     }
@@ -255,14 +260,14 @@ class CasePool {
   // pools hash equal regardless of the map's key insertion order.
   int get hashCode => Object.hashAll([
     for (final d in Difficulty.values)
-      Object.hash(d, (byDifficulty[d] ?? const <CaseData>[]).length),
+      Object.hash(d, (byDifficulty[d] ?? const <MurderCase>[]).length),
   ]);
 
   Map<String, Object?> toJson() => {
     'v': 1,
     'gen': casePoolGeneratorTag,
     for (final d in Difficulty.values)
-      d.name: (byDifficulty[d] ?? const <CaseData>[])
+      d.name: (byDifficulty[d] ?? const <MurderCase>[])
           .map((c) => c.toJson())
           .toList(),
   };
@@ -287,16 +292,16 @@ class CasePool {
 
   /// Per-difficulty case lists; a non-list entry throws into the
   /// [tryFromJson] guard (whole payload degrades to empty).
-  static Map<Difficulty, List<CaseData>> _parsePools(
+  static Map<Difficulty, List<MurderCase>> _parsePools(
     Map<String, Object?> json,
   ) {
-    final pools = <Difficulty, List<CaseData>>{};
+    final pools = <Difficulty, List<MurderCase>>{};
     for (final d in Difficulty.values) {
       final raw = json[d.name];
       if (raw == null) continue;
       pools[d] = [
         for (final entry in raw as List<Object?>)
-          CaseData.fromJson(entry as Map<String, Object?>),
+          MurderCase.fromJson(entry as Map<String, Object?>),
       ];
     }
     return pools;
@@ -311,26 +316,28 @@ class CasePool {
 /// (`'gen'`, [casePoolGeneratorTag]) like [CasePool]: malformed,
 /// unknown-version or foreign-tag payloads degrade to null — no cache.
 class DailyCaseCache {
-  const DailyCaseCache({required this.date, required this.caseData});
+  const DailyCaseCache({required this.date, required this.murderCase});
 
   /// yyyy-mm-dd UTC the case was generated for (the cache key).
   final String date;
-  final CaseData caseData;
+  final MurderCase murderCase;
 
   @override
   bool operator ==(Object other) =>
       other is DailyCaseCache &&
       other.date == date &&
-      other.caseData == caseData;
+      other.murderCase == murderCase;
 
   @override
-  int get hashCode => Object.hash(date, caseData);
+  int get hashCode => Object.hash(date, murderCase);
 
   Map<String, Object?> toJson() => {
     'v': 1,
     'gen': casePoolGeneratorTag,
     'date': date,
-    'caseData': caseData.toJson(),
+    // Stored wire key predates the MurderCase rename (issue #139) — never
+    // change it: stored saves must load.
+    'caseData': murderCase.toJson(),
   };
 
   /// Returns null for unknown versions, foreign generator tags or
@@ -359,7 +366,10 @@ class DailyCaseCache {
     if (date is! String || date.isEmpty || caseJson is! Map<String, Object?>) {
       return null;
     }
-    return DailyCaseCache(date: date, caseData: CaseData.fromJson(caseJson));
+    return DailyCaseCache(
+      date: date,
+      murderCase: MurderCase.fromJson(caseJson),
+    );
   }
 }
 

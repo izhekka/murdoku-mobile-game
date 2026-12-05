@@ -1,4 +1,4 @@
-import 'package:murdoku/domain/clue_eval.dart';
+import 'package:murdoku/domain/clue_evaluation.dart';
 import 'package:murdoku/domain/models.dart';
 
 /// Issue 122 / ADR 0017: true when the positive [clue] confines its guest to

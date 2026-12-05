@@ -1,6 +1,7 @@
 import 'package:murdoku/domain/models.dart';
 
-int _manhattan(Pos a, Pos b) => (a.row - b.row).abs() + (a.col - b.col).abs();
+int _manhattanDistance(Pos from, Pos to) =>
+    (from.row - to.row).abs() + (from.col - to.col).abs();
 
 /// Evaluates a clue against a candidate placement. [placement] maps suspectId
 /// -> Pos for ALL suspects. The target id `V` resolves to [victimPos].
@@ -51,7 +52,7 @@ bool _holds(
     ).any((item) => roomOf(rooms, item.pos) == guestRoom);
   }
   if (clue is Beside) {
-    return _manhattan(
+    return _manhattanDistance(
           suspectPos,
           _targetPos(clue.targetId, clue.suspectId, placement, victimPos),
         ) ==
@@ -164,7 +165,7 @@ bool? _objectCellHolds(
 bool _isNear(Pos pos, List<ObjectDef> instances, List<RoomDef> rooms) =>
     instances.any(
       (item) =>
-          _manhattan(pos, item.pos) == 1 &&
+          _manhattanDistance(pos, item.pos) == 1 &&
           roomOf(rooms, pos) == roomOf(rooms, item.pos),
     );
 
@@ -178,7 +179,7 @@ bool _onOrSameRoomNear(
 ) => instances.any(
   (item) =>
       item.pos == pos ||
-      (_manhattan(pos, item.pos) == 1 &&
+      (_manhattanDistance(pos, item.pos) == 1 &&
           roomOf(rooms, pos) == roomOf(rooms, item.pos)),
 );
 

@@ -3,7 +3,7 @@ import 'package:murdoku/domain/models.dart';
 /// The switchable item-art set (issue 137): [classic] is the tinted
 /// game-icons.net set, [cozy] the full-color Mallowmouse Cozy Town pack.
 /// The setting selects the set for NEWLY generated cases; every case
-/// keeps its own set for its whole life (`CaseData.itemSet`).
+/// keeps its own set for its whole life (`MurderCase.itemSet`).
 enum ItemSetSetting { classic, cozy }
 
 /// One set's catalog record (issue 137): the ordered kind list generation

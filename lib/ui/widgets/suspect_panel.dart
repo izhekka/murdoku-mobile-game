@@ -72,7 +72,7 @@ final class PlainClueSegment extends ClueSegment {
 
 /// The room phrase of an InRoom sentence; renders as a rounded chip filled
 /// with the room's board tint. [roomIndex] is the room's index in
-/// `caseData.rooms` — the same order the legend sheet and the board index
+/// `murderCase.rooms` — the same order the legend sheet and the board index
 /// their tints by.
 final class RoomClueSegment extends ClueSegment {
   final int roomIndex;
@@ -180,7 +180,7 @@ List<ClueSegment> _plainPieces(String text, int s, int start, int end) => [
 /// split correct.
 List<ClueSegment> describeClueSegments(
   Clue clue,
-  CaseData c,
+  MurderCase c,
   AppLocalizations l10n,
   NameForms names,
 ) {
@@ -198,7 +198,7 @@ List<ClueSegment> describeClueSegments(
 List<ClueSegment> _chipSegments(
   Clue clue,
   String plain,
-  CaseData c,
+  MurderCase c,
   NameForms names,
 ) {
   final dashLen = plain.startsWith(_clueDash) ? _clueDash.length : 0;
@@ -396,7 +396,7 @@ InlineSpan _roomChipSpan(
 /// template dispatch.
 String describeClue(
   Clue clue,
-  CaseData c,
+  MurderCase c,
   AppLocalizations l10n,
   NameForms names,
 ) => _stripNotMarkers(_describeClueTemplate(clue, c, l10n, names));
@@ -410,7 +410,7 @@ String describeClue(
 /// label carry it.
 String _describeClueTemplate(
   Clue clue,
-  CaseData c,
+  MurderCase c,
   AppLocalizations l10n,
   NameForms names,
 ) {
@@ -437,7 +437,7 @@ String _describeClueTemplate(
 /// other kind, the target-bearing sentence.
 String _objectCellOrTargetSentence(
   Clue clue,
-  CaseData c,
+  MurderCase c,
   AppLocalizations l10n,
   NameForms names,
 ) {
@@ -450,7 +450,7 @@ String _objectCellOrTargetSentence(
 }
 
 /// The item kind an object-anchored clue points at.
-ObjectKind _objectKind(CaseData c, String objectId) =>
+ObjectKind _objectKind(MurderCase c, String objectId) =>
     c.objects.firstWhere((o) => o.id == objectId).kind;
 
 /// The three object-cell kinds render positive-only templates keyed by the
@@ -459,7 +459,7 @@ ObjectKind _objectKind(CaseData c, String objectId) =>
 /// template.
 String _onObjectSentence(
   OnObject clue,
-  CaseData c,
+  MurderCase c,
   NameForms names,
   AppLocalizations l10n,
 ) {
@@ -471,7 +471,7 @@ String _onObjectSentence(
 
 String _nearObjectSentence(
   NearObject clue,
-  CaseData c,
+  MurderCase c,
   NameForms names,
   AppLocalizations l10n,
 ) {
@@ -483,7 +483,7 @@ String _nearObjectSentence(
 
 String _soleNearObjectSentence(
   SoleNearObject clue,
-  CaseData c,
+  MurderCase c,
   NameForms names,
   AppLocalizations l10n,
 ) {
@@ -626,14 +626,14 @@ void _assertHostWidthIsFinite(BoxConstraints constraints) {
 class SuspectPanel extends StatelessWidget {
   const SuspectPanel({
     super.key,
-    required this.caseData,
+    required this.murderCase,
     required this.placed,
     required this.selectedSuspectId,
     required this.onSuspectTap,
     this.showHeader = true,
   });
 
-  final CaseData caseData;
+  final MurderCase murderCase;
   final Map<String, Pos> placed;
   final String? selectedSuspectId;
   final void Function(String) onSuspectTap;
@@ -648,7 +648,7 @@ class SuspectPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final names = NameForms.forLocale(l10n.localeName, caseData);
+    final names = NameForms.forLocale(l10n.localeName, murderCase);
     // Border width of one card per side: the cartoon skins' token border
     // (issue 23), 2 for classic. The row-height math needs it to measure
     // the clue text at the card's real text width.
@@ -708,14 +708,14 @@ class SuspectPanel extends StatelessWidget {
     NameForms names,
   ) {
     final cluesBySuspect = <String, List<Clue>>{};
-    for (final clue in caseData.clues) {
+    for (final clue in murderCase.clues) {
       cluesBySuspect.putIfAbsent(clue.suspectId, () => []).add(clue);
     }
     return {
       for (final entry in cluesBySuspect.entries)
         entry.key: [
           for (final clue in entry.value)
-            describeClue(clue, caseData, l10n, names),
+            describeClue(clue, murderCase, l10n, names),
         ],
     };
   }
@@ -727,14 +727,14 @@ class SuspectPanel extends StatelessWidget {
     NameForms names,
   ) {
     final cluesBySuspect = <String, List<Clue>>{};
-    for (final clue in caseData.clues) {
+    for (final clue in murderCase.clues) {
       cluesBySuspect.putIfAbsent(clue.suspectId, () => []).add(clue);
     }
     return {
       for (final entry in cluesBySuspect.entries)
         entry.key: [
           for (final clue in entry.value)
-            describeClueSegments(clue, caseData, l10n, names),
+            describeClueSegments(clue, murderCase, l10n, names),
         ],
     };
   }
@@ -745,18 +745,18 @@ class SuspectPanel extends StatelessWidget {
     Map<String, List<String>> clueTexts,
     Map<String, List<List<ClueSegment>>> clueSegments,
   ) => [
-    for (var i = 0; i < caseData.suspects.length; i++)
+    for (var i = 0; i < murderCase.suspects.length; i++)
       _SuspectCard(
-        suspect: caseData.suspects[i],
-        displayName: names.nom(caseData.suspects[i].id),
+        suspect: murderCase.suspects[i],
+        displayName: names.nom(murderCase.suspects[i].id),
         color: suspectColor(i),
-        clueTexts: clueTexts[caseData.suspects[i].id] ?? const <String>[],
+        clueTexts: clueTexts[murderCase.suspects[i].id] ?? const <String>[],
         clueSegments:
-            clueSegments[caseData.suspects[i].id] ??
+            clueSegments[murderCase.suspects[i].id] ??
             const <List<ClueSegment>>[],
-        selected: caseData.suspects[i].id == selectedSuspectId,
-        isPlaced: placed.containsKey(caseData.suspects[i].id),
-        onTap: () => onSuspectTap(caseData.suspects[i].id),
+        selected: murderCase.suspects[i].id == selectedSuspectId,
+        isPlaced: placed.containsKey(murderCase.suspects[i].id),
+        onTap: () => onSuspectTap(murderCase.suspects[i].id),
       ),
   ];
 
@@ -800,7 +800,7 @@ class SuspectPanel extends StatelessWidget {
     // slot in the sixth cell, 6 suspects lay out 2 full rows — appending the
     // slot to a full last row would open a lone decorative row that owns the
     // scroll end and clip the last suspect row at max scroll (issue 58).
-    final children = caseData.suspects.length % columns != 0
+    final children = murderCase.suspects.length % columns != 0
         ? [...cards, const _EmptySlot()]
         : cards;
     final rows = (children.length / columns).ceil();
@@ -880,7 +880,7 @@ class SuspectPanel extends StatelessWidget {
   /// the content fits, small cases keep the no-scroll grid; more suspects
   /// than the 3x2 grid shows keep the pre-existing scrollable physics.
   ScrollPhysics _gridPhysics({required bool scrollable}) =>
-      scrollable || caseData.suspects.length > 6
+      scrollable || murderCase.suspects.length > 6
       ? const ClampingScrollPhysics()
       : const NeverScrollableScrollPhysics();
 
@@ -972,7 +972,7 @@ class SuspectPanel extends StatelessWidget {
     final nameWidth = math.max(textWidth - 24 - 6, 1.0);
 
     var maxHeight = 0.0;
-    for (final suspect in caseData.suspects) {
+    for (final suspect in murderCase.suspects) {
       final nameHeight = _fittedNameHeight(
         names.nom(suspect.id),
         theme.textTheme.titleSmall,

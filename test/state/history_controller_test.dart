@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 final pinnedNow = DateTime.utc(2026, 12, 5, 10, 30);
 
 SavedGame fixtureGame(Difficulty difficulty) => SavedGame(
-  caseData: generateCase(difficulty: difficulty, seed: 3),
+  murderCase: generateCase(difficulty: difficulty, seed: 3),
   isDaily: false,
   dailyDate: '',
   board: BoardSnapshot(

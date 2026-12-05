@@ -14,7 +14,10 @@ void main() {
 
   group('measureMapping', () {
     test('covers the current pin domain: difficulties x seeds 0..60 (#62)', () {
-      expect(mapping.keys.toList(), Difficulty.values.map((d) => d.name));
+      expect(
+        mapping.keys.toList(),
+        Difficulty.values.map((difficulty) => difficulty.name),
+      );
       for (final seeds in mapping.values) {
         expect(seeds.keys.toList(), List<int>.generate(61, (i) => i));
       }
@@ -182,7 +185,7 @@ void main() {
       // generator tag 8 — all three values regenerate); again 2026-12-02 for
       // issue #123 (ADR 0018 compact rooms, tag 12); again 2026-12-03 for issue #129 (tag 15);
       // again 2026-12-04 for issue #98 (hard boards at 9x9, tag 17 — the
-      // hard value); again 2026-12-05 for issue 137 (CaseData.toJson gained
+      // hard value); again 2026-12-05 for issue 137 (MurderCase.toJson gained
       // the mandated 'itemSet' key — serialization only, generation
       // byte-identical; all three values regenerate).
       expect(

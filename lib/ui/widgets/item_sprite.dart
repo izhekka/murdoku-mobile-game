@@ -40,7 +40,7 @@ String itemAssetPath(
 
 /// Exposes the active case's item set (issue 137) to the [ItemSprite]s
 /// below it: the game screen, the history screen and the legend sheet
-/// provide it from `caseData.itemSet`, so a case always renders its own
+/// provide it from `murderCase.itemSet`, so a case always renders its own
 /// set's art whatever the global setting says now. No scope (bare test
 /// harnesses) falls back to classic.
 class ItemSetScope extends InheritedWidget {

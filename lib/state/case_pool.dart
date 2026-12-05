@@ -15,7 +15,7 @@ import 'package:murdoku/storage/prefs_repository.dart';
 /// One background refill batch: [count] fresh cases for [difficulty].
 /// Implementations log per-case failures and skip them — generation
 /// problems never reach the UI (issue 108).
-typedef CasePoolBatch = Future<List<CaseData>> Function(
+typedef CasePoolBatch = Future<List<MurderCase>> Function(
   Difficulty difficulty,
   int count,
 );
@@ -30,12 +30,12 @@ const int _batchSize = 10;
 /// ([generateCaseWithRecovery]) absorbs the rare exhausted seed, and any
 /// per-case failure is logged and skipped. Batches generate for [itemSet]
 /// (issue 137) so the pool never mixes sets.
-Future<List<CaseData>> isolateBatch(
+Future<List<MurderCase>> isolateBatch(
   Difficulty difficulty,
   int count,
   ItemSetSetting itemSet,
 ) async {
-  final cases = <CaseData>[];
+  final cases = <MurderCase>[];
   for (var i = 0; i < count; i++) {
     final seed = Random().nextInt(1 << 30);
     try {
@@ -88,7 +88,7 @@ class CasePoolController extends Notifier<CasePool> {
   /// remainder and checking the refill rule afterwards. Null when the pool
   /// is empty (the caller owns the synchronous fallback), with no refill
   /// check — the fallback start triggers it instead.
-  CaseData? take(Difficulty difficulty) {
+  MurderCase? take(Difficulty difficulty) {
     final list = _pool(difficulty);
     if (list.isEmpty) return null;
     final picked = list[Random().nextInt(list.length)];
@@ -145,12 +145,12 @@ class CasePoolController extends Notifier<CasePool> {
     }
   }
 
-  List<CaseData> _pool(Difficulty difficulty) =>
-      state.byDifficulty[difficulty] ?? const <CaseData>[];
+  List<MurderCase> _pool(Difficulty difficulty) =>
+      state.byDifficulty[difficulty] ?? const <MurderCase>[];
 
   void _replace(
     Difficulty difficulty,
-    List<CaseData> cases,
+    List<MurderCase> cases,
     ItemSetSetting itemSet,
   ) {
     state = CasePool(byDifficulty: {...state.byDifficulty, difficulty: cases});

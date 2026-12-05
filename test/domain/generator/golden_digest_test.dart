@@ -10,7 +10,7 @@ import 'package:murdoku/domain/models.dart';
 /// generated content (e.g. a reordered RNG call during extraction) fails
 /// loudly, even though the output would still be internally deterministic
 /// (issue 35).
-String digestCase(CaseData c) {
+String digestCase(MurderCase c) {
   var hash = 0xcbf29ce484222325;
   for (final byte in utf8.encode(jsonEncode(c.toJson()))) {
     hash ^= byte;
@@ -64,7 +64,7 @@ String digestCase(CaseData c) {
 /// regenerates, no exhausts.
 /// Re-pinned 2026-12-01 for issue #119 (ADR 0015 — generator tag 9):
 /// every digest regenerates, no exhausts.
-/// Re-pinned 2026-12-01 for issue #120 (deducer clash fix, generator tag
+/// Re-pinned 2026-12-01 for issue #120 (engine clash fix, generator tag
 /// 9 unchanged): only hard/201 moved.
 /// Re-pinned 2026-12-02 for issue #121 (ADR 0016 murderer-ambiguity gate —
 /// generator tag 10): easy unchanged; standard and hard digests regenerate
@@ -89,7 +89,7 @@ String digestCase(CaseData c) {
 /// standard entry re-measured byte-identical (300 seeds per level), no
 /// exhausts.
 /// Re-pinned 2026-12-05 for issue 137 (switchable classic/cozy item sets):
-/// SERIALIZATION ONLY — `CaseData.toJson` gained the mandated `'itemSet'`
+/// SERIALIZATION ONLY — `MurderCase.toJson` gained the mandated `'itemSet'`
 /// key, so every digest regenerates with zero generation drift. Verified:
 /// hashing the same JSON with the `itemSet` key removed reproduces the
 /// pre-137 goldens byte-identically (spot-checked easy/1, /301,

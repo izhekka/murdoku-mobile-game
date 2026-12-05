@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/deducer.dart';
+import 'package:murdoku/domain/deduction_engine.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
@@ -37,14 +37,14 @@ void main() {
         final reason = '$difficulty seed $seed';
 
         // 1. chain found: the shipped set solves under the difficulty tier.
-        final trace = Deducer(
+        final trace = DeductionEngine(
           gridSize: g,
           rooms: c.rooms,
           clues: c.clues,
           suspectIds: ids,
           victimPos: c.victimPos,
           objects: c.objects,
-          tier: deduceTierFor(difficulty),
+          tier: deductionTierFor(difficulty),
         ).solve();
         expect(trace, isNotNull, reason: '$reason: no deduction chain');
 
@@ -69,14 +69,14 @@ void main() {
 
         // 4. easy additionally solves without the uniqueness probes.
         if (difficulty == Difficulty.easy) {
-          final tier1 = Deducer(
+          final tier1 = DeductionEngine(
             gridSize: g,
             rooms: c.rooms,
             clues: c.clues,
             suspectIds: ids,
             victimPos: c.victimPos,
             objects: c.objects,
-            tier: DeduceTier.singles,
+            tier: DeductionTier.singles,
           ).solve();
           expect(tier1, isNotNull, reason: '$reason: easy not tier-1-solvable');
         }
@@ -130,7 +130,7 @@ void main() {
         ids: ids,
         victimPos: c.victimPos,
         objects: c.objects,
-        tier: deduceTierFor(Difficulty.easy),
+        tier: deductionTierFor(Difficulty.easy),
       ),
       returnsNormally,
     );
@@ -147,7 +147,7 @@ void main() {
         ids: ids,
         victimPos: c.victimPos,
         objects: c.objects,
-        tier: deduceTierFor(Difficulty.easy),
+        tier: deductionTierFor(Difficulty.easy),
       ),
       throwsStateError,
     );

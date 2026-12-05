@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/deducer.dart';
+import 'package:murdoku/domain/deduction_engine.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 
@@ -45,14 +45,14 @@ void main() {
   ];
 
   test('singlesPass exposes post-singles candidates', () {
-    final pass = Deducer(
+    final pass = DeductionEngine(
       gridSize: 3,
       rooms: rooms,
       clues: oneFits,
       suspectIds: ids,
       victimPos: p(2, 2),
       objects: const [],
-      tier: DeduceTier.singles,
+      tier: DeductionTier.singles,
     ).singlesPass();
     expect(pass, isNotNull);
     final inVictimRoom = pass!.candidates.entries

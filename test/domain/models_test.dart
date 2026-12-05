@@ -9,9 +9,9 @@ Pos p(int row, int col) => (row: row, col: col);
 /// Hand-written 5x5 fixture covering every [Clue] subtype, positive and
 /// negated. Structurally valid: one guest per row/col/room, victim cell
 /// empty, murderer shares the victim's room.
-CaseData fixture({ItemSetSetting itemSet = ItemSetSetting.classic}) {
+MurderCase fixture({ItemSetSetting itemSet = ItemSetSetting.classic}) {
   Pos p(int row, int col) => (row: row, col: col);
-  return CaseData(
+  return MurderCase(
     itemSet: itemSet,
     seed: 42,
     difficulty: Difficulty.easy,
@@ -168,20 +168,20 @@ void main() {
     expect(restored.occupiable, isTrue);
   });
 
-  test('CaseData json round-trip preserves every clue subtype', () {
+  test('MurderCase json round-trip preserves every clue subtype', () {
     final c = fixture();
-    final restored = CaseData.fromJson(c.toJson());
+    final restored = MurderCase.fromJson(c.toJson());
     expect(restored, equals(c));
     expect(restored.toJson(), equals(c.toJson()));
   });
 
   test(
-    'CaseData carries its item set through a json round-trip (issue 137)',
+    'MurderCase carries its item set through a json round-trip (issue 137)',
     () {
       final c = fixture(itemSet: ItemSetSetting.cozy);
       expect(c.itemSet, ItemSetSetting.cozy);
       expect(c.toJson()['itemSet'], 'cozy');
-      final restored = CaseData.fromJson(c.toJson());
+      final restored = MurderCase.fromJson(c.toJson());
       expect(restored.itemSet, ItemSetSetting.cozy);
       expect(restored, equals(c));
     },
@@ -189,14 +189,14 @@ void main() {
 
   test('legacy json without itemSet loads as classic (issue 137)', () {
     final legacyJson = fixture().toJson()..remove('itemSet');
-    expect(CaseData.fromJson(legacyJson).itemSet, ItemSetSetting.classic);
+    expect(MurderCase.fromJson(legacyJson).itemSet, ItemSetSetting.classic);
   });
 
   test(
     'an unknown itemSet name degrades to classic, never throws (issue 137)',
     () {
       final garbageJson = fixture().toJson()..['itemSet'] = 'nope';
-      expect(CaseData.fromJson(garbageJson).itemSet, ItemSetSetting.classic);
+      expect(MurderCase.fromJson(garbageJson).itemSet, ItemSetSetting.classic);
     },
   );
 
@@ -237,7 +237,7 @@ void main() {
         ),
       );
       // Round-trip through the persisted type discriminants.
-      final restored = CaseData.fromJson(fixture().toJson());
+      final restored = MurderCase.fromJson(fixture().toJson());
       expect(restored.clues.whereType<OnObject>().first, on);
       expect(restored.clues.whereType<NearObject>().first, near);
       expect(restored.clues.whereType<SoleNearObject>().first, sole);
@@ -258,7 +258,7 @@ void main() {
     expect(copy.copyWith(seed: c.seed), equals(c));
   });
 
-  test('CaseData stores its grid size (issue #118)', () {
+  test('MurderCase stores its grid size (issue #118)', () {
     final c = fixture();
     expect(c.rooms.length, 5);
     expect(c.gridSize, 5);
@@ -281,7 +281,7 @@ void main() {
         gridSize: 7,
         rooms: fixture().rooms.sublist(0, 4),
       );
-      final restored = CaseData.fromJson(fewerRooms.toJson());
+      final restored = MurderCase.fromJson(fewerRooms.toJson());
       expect(fewerRooms.toJson()['gridSize'], 7);
       expect(restored.gridSize, 7);
     },
@@ -289,7 +289,7 @@ void main() {
 
   test('fromJson falls back to rooms.length (legacy saves, issue #118)', () {
     final legacyJson = fixture().toJson()..remove('gridSize');
-    final restored = CaseData.fromJson(legacyJson);
+    final restored = MurderCase.fromJson(legacyJson);
     expect(restored.gridSize, fixture().rooms.length);
     expect(restored.legacyRoomRule, isTrue);
   });
@@ -309,7 +309,7 @@ void main() {
       'negated': false,
     });
     expect(
-      () => CaseData.fromJson(json),
+      () => MurderCase.fromJson(json),
       throwsA(
         isA<FormatException>().having(
           (e) => e.message,

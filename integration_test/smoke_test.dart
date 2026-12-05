@@ -58,14 +58,14 @@ void main() {
     // selecting each suspect through the controller (the strip-scroll stays
     // out of the smoke path).
     final boardRect = tester.getRect(find.byKey(const Key('board_view')));
-    final cell = boardRect.width / state.caseData.gridSize;
+    final cell = boardRect.width / state.murderCase.gridSize;
     Offset cellCenter(int row, int col) => Offset(
       boardRect.left + (col + 0.5) * cell,
       boardRect.top + (row + 0.5) * cell,
     );
 
-    final names = NameForms.forLocale(l10n.localeName, state.caseData);
-    for (final entry in state.caseData.solution.entries) {
+    final names = NameForms.forLocale(l10n.localeName, state.murderCase);
+    for (final entry in state.murderCase.solution.entries) {
       containerOf(tester)
           .read(gameControllerProvider.notifier)
           .selectSuspect(entry.key);
@@ -75,7 +75,7 @@ void main() {
     }
 
     // Board solved → the accuse sheet opens automatically.
-    final murdererName = names.nom(state.caseData.murdererId);
+    final murdererName = names.nom(state.murderCase.murdererId);
     await tester.tap(find.text(murdererName).last);
     await tester.pumpAndSettle();
 

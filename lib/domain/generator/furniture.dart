@@ -73,7 +73,7 @@ List<ObjectDef>? buildFurniture(
   Random rng, {
   ItemSetSetting itemSet = ItemSetSetting.classic,
 }) {
-  final board = _Board(
+  final board = _FurnitureBoard(
     difficulty.gridSize,
     rooms,
     solution.values.toSet(),
@@ -143,29 +143,35 @@ bool _hasKindOutside(
 
 /// Places all [count] copies of [kind]. Copies go to 2-3 home rooms (themed
 /// rooms first); a groupable blocking kind fills one room that fits it.
-bool _placeKind(_Board b, ObjectKind kind, int count, bool seat, Random rng) {
-  final rooms = _roomOrder(b, kind, count, seat, rng);
+bool _placeKind(
+  _FurnitureBoard board,
+  ObjectKind kind,
+  int count,
+  bool seat,
+  Random rng,
+) {
+  final rooms = _roomOrder(board, kind, count, seat, rng);
   final grouped = !seat && kind.canGroup;
   final spread = grouped ? 1 : _spreadOf(count, rooms.length, rng);
   final home = rooms.take(spread).toList();
   final rest = rooms.skip(home.length);
   return List.generate(count, (_) {
-    if (!grouped) home.sort((a, c) => b.fill(a).compareTo(b.fill(c)));
-    return _placeCopy(b, kind, seat, [...home, ...rest], rng);
+    if (!grouped) home.sort((a, c) => board.fill(a).compareTo(board.fill(c)));
+    return _placeCopy(board, kind, seat, [...home, ...rest], rng);
   }).every((ok) => ok);
 }
 
 /// One copy: beside a table when it is a seat that fits there, else the best
 /// cell of the first of [rooms] that takes it.
 bool _placeCopy(
-  _Board b,
+  _FurnitureBoard board,
   ObjectKind kind,
   bool seat,
   List<RoomDef> rooms,
   Random rng,
 ) =>
-    (seat && _seatAtTable(b, kind, rng)) ||
-    rooms.any((r) => _putBest(b, r, kind, seat, rng));
+    (seat && _seatAtTable(board, kind, rng)) ||
+    rooms.any((r) => _putBest(board, r, kind, seat, rng));
 
 /// Home rooms for [count] copies: 2-3, never every room, at least one.
 int _spreadOf(int count, int roomCount, Random rng) =>
@@ -174,35 +180,35 @@ int _spreadOf(int count, int roomCount, Random rng) =>
 /// Rooms in the order a kind tries them: themed first, and for a groupable
 /// blocking kind the rooms that can hold every copy before the rest.
 List<RoomDef> _roomOrder(
-  _Board b,
+  _FurnitureBoard board,
   ObjectKind kind,
   int count,
   bool seat,
   Random rng,
 ) {
-  final rooms = [...b.rooms]..shuffle(rng);
+  final rooms = [...board.rooms]..shuffle(rng);
   rooms.sort((a, c) => _themed(c, kind) - _themed(a, kind));
   if (!seat && kind.canGroup) {
-    rooms.sort((a, c) => _fits(b, c, count) - _fits(b, a, count));
+    rooms.sort((a, c) => _fits(board, c, count) - _fits(board, a, count));
   }
   return rooms;
 }
 
-int _fits(_Board b, RoomDef r, int n) => b.room(r, n) ? 1 : 0;
+int _fits(_FurnitureBoard board, RoomDef r, int n) => board.room(r, n) ? 1 : 0;
 
 int _themed(RoomDef room, ObjectKind kind) =>
     roomThemes[room.name]?.contains(kind) ?? false ? 1 : 0;
 
 /// Seats a table that has fewer than two seats; false when none can take one.
-bool _seatAtTable(_Board b, ObjectKind kind, Random rng) {
-  final tables = b.objects.where((o) => o.kind == ObjectKind.table).toList()
+bool _seatAtTable(_FurnitureBoard board, ObjectKind kind, Random rng) {
+  final tables = board.objects.where((o) => o.kind == ObjectKind.table).toList()
     ..shuffle(rng);
-  tables.sort((x, y) => b.seatsAt(x.pos) - b.seatsAt(y.pos));
+  tables.sort((x, y) => board.seatsAt(x.pos) - board.seatsAt(y.pos));
   for (final t in tables) {
-    if (b.seatsAt(t.pos) >= 2) continue;
-    for (final cell in b.neighbours(t.pos)) {
-      if (b.canSeat(cell)) {
-        b.add(kind, cell, true);
+    if (board.seatsAt(t.pos) >= 2) continue;
+    for (final cell in board.neighbours(t.pos)) {
+      if (board.canSeat(cell)) {
+        board.add(kind, cell, true);
         return true;
       }
     }
@@ -215,20 +221,26 @@ bool _seatAtTable(_Board b, ObjectKind kind, Random rng) {
 /// outscore the best so far is never tested (a tie keeps the earlier cell,
 /// like the reduce it replaces): the test ends in a room walk, and testing
 /// every cell of the room per copy was a fifth of a 9×9 attempt (issue #98).
-bool _putBest(_Board b, RoomDef room, ObjectKind kind, bool seat, Random rng) {
+bool _putBest(
+  _FurnitureBoard board,
+  RoomDef room,
+  ObjectKind kind,
+  bool seat,
+  Random rng,
+) {
   final cells = [...room.cells]..shuffle(rng);
   Pos? best;
   var bestScore = -1;
   for (final cell in cells) {
-    final score = b.score(cell, kind);
+    final score = board.score(cell, kind);
     if (score <= bestScore) continue;
-    if (b.fits(cell, kind, seat)) {
+    if (board.fits(cell, kind, seat)) {
       best = cell;
       bestScore = score;
     }
   }
   if (best == null) return false;
-  b.add(kind, best, seat);
+  board.add(kind, best, seat);
   return true;
 }
 
@@ -236,8 +248,8 @@ bool _putBest(_Board b, RoomDef room, ObjectKind kind, bool seat, Random rng) {
 /// facts ([around], [roomAt]) are built once; the item counts move with
 /// [add]. Issue #98: every cell of a room is tested per copy, and scanning
 /// the object list in each test was most of a 9×9 attempt's cost.
-class _Board {
-  _Board(this.g, this.rooms, this.guests, this.victim)
+class _FurnitureBoard {
+  _FurnitureBoard(this.g, this.rooms, this.guests, this.victim)
     : roomAt = {
         for (final r in rooms)
           for (final c in r.cells) c: r,

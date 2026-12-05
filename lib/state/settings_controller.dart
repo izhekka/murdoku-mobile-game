@@ -51,7 +51,7 @@ class SettingsController extends Notifier<Settings> {
   /// Copy chain hop 2: resolves the item set (issue 137). Splitting the
   /// nullable fallbacks across hops keeps every member's decision count
   /// inside the CRAP budget without changing semantics (the issue-35
-  /// CaseData precedent).
+  /// MurderCase precedent).
   Settings _withItemSet(
     ThemeMode themeMode,
     bool haptics,

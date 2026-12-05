@@ -258,7 +258,7 @@ void main() {
     // New hard case started and navigated to the game screen.
     expect(find.byType(GameScreen), findsOneWidget);
     final state = container.read(gameControllerProvider)!;
-    expect(state.caseData.difficulty, Difficulty.hard);
+    expect(state.murderCase.difficulty, Difficulty.hard);
   });
 
   testWidgets('daily done state renders the completed marker', (tester) async {
@@ -345,7 +345,7 @@ void main() {
       await tester.pump();
       final cached = container.read(prefsRepositoryProvider).loadDailyCase();
       expect(cached!.date, '2026-11-20');
-      expect(cached.caseData.toJson(), state.caseData.toJson());
+      expect(cached.murderCase.toJson(), state.murderCase.toJson());
     });
 
     testWidgets('how-to-play, stats and settings tiles navigate', (

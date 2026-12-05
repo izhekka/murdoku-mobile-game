@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/clue_eval.dart';
+import 'package:murdoku/domain/clue_evaluation.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
 
@@ -377,7 +377,7 @@ void main() {
       'reference enumerator over many layouts and clue sets', () {
     // The reference counts placements by the same rule the solver derives:
     // rows + columns + victim-cell exclusion + the shape's room rule, with
-    // clue truth read through evaluateClue (the clue_eval mirror).
+    // clue truth read through evaluateClue (the clue_evaluation mirror).
     int refCount(
       int g,
       List<RoomDef> rs,

@@ -77,7 +77,7 @@ void main() {
               child: SizedBox(
                 width: 320,
                 child: SuspectPanel(
-                  caseData: negatedRoom,
+                  murderCase: negatedRoom,
                   placed: const {},
                   selectedSuspectId: null,
                   onSuspectTap: (_) {},

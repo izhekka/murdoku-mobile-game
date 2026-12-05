@@ -21,7 +21,7 @@ const List<ObjectKind> allKinds = ObjectKind.values;
 
 /// Fixture with one object of every kind so sentence rendering is exercised
 /// for all 14 kinds at once.
-CaseData allKindsFixture() => CaseData(
+MurderCase allKindsFixture() => MurderCase(
   seed: 3,
   difficulty: Difficulty.easy,
   rooms: [
@@ -44,7 +44,7 @@ CaseData allKindsFixture() => CaseData(
 );
 
 /// Fixture whose suspects/rooms carry poolIndex (the factory's new shape).
-CaseData poolFixture() => CaseData(
+MurderCase poolFixture() => MurderCase(
   seed: 1,
   difficulty: Difficulty.easy,
   rooms: [
@@ -490,7 +490,7 @@ void main() {
   });
 
   test('entries without poolIndex fall back to stored names', () {
-    final fallbackCase = CaseData(
+    final fallbackCase = MurderCase(
       seed: 2,
       difficulty: Difficulty.easy,
       rooms: [

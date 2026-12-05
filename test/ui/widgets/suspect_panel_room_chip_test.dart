@@ -29,7 +29,7 @@ List<(String, int?)> shapeOf(List<ClueSegment> segments) => [
 /// names through the localized pools; the legacy fixture's rooms have none,
 /// so ru falls back to 'в Library'): r0..r4 map to pool rooms 0..4. s0's
 /// clue moves to r1 so the ru chip label pins the pool prep phrase.
-final CaseData poolRoomFixture = fixture.copyWith(
+final MurderCase poolRoomFixture = fixture.copyWith(
   rooms: [
     for (final (i, room) in fixture.rooms.indexed)
       RoomDef(id: room.id, name: room.name, cells: room.cells, poolIndex: i),
@@ -120,7 +120,7 @@ void main() {
       expect(segments.whereType<NotClueSegment>().single.text, 'not');
     });
 
-    testWidgets('roomIndex follows caseData.rooms order (fixture r3 -> 3)', (
+    testWidgets('roomIndex follows murderCase.rooms order (fixture r3 -> 3)', (
       tester,
     ) async {
       final (l10n, names) = await l10nFor(tester, const Locale('en'));
@@ -363,7 +363,7 @@ void main() {
               child: SizedBox(
                 width: 300,
                 child: SuspectPanel(
-                  caseData: poolRoomFixture,
+                  murderCase: poolRoomFixture,
                   placed: const {},
                   selectedSuspectId: null,
                   onSuspectTap: (_) {},
@@ -391,7 +391,7 @@ void main() {
     /// The landscape game screen's header-less host (issue 103): tight 575
     /// x 277 — the narrow grid branch with 2 columns and content-height
     /// rows.
-    Widget landscapeWrap(CaseData c, SkinTokens tokens) => MaterialApp(
+    Widget landscapeWrap(MurderCase c, SkinTokens tokens) => MaterialApp(
       locale: const Locale('en'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -402,7 +402,7 @@ void main() {
             width: 575,
             height: 277,
             child: SuspectPanel(
-              caseData: c,
+              murderCase: c,
               placed: const {},
               selectedSuspectId: null,
               onSuspectTap: (_) {},

@@ -31,7 +31,7 @@ class Harness {
 Future<Harness> makeHarness({
   CasePool? stocked,
   bool pinForcedSeed = false,
-  Future<List<CaseData>> Function(Difficulty difficulty, int count)? batch,
+  Future<List<MurderCase>> Function(Difficulty difficulty, int count)? batch,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();

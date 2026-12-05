@@ -2,7 +2,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/deducer.dart';
+import 'package:murdoku/domain/deduction_engine.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 
@@ -12,15 +12,15 @@ import 'package:murdoku/domain/models.dart';
 /// guests able to reach the victim's room after the singles pass, never
 /// places the murderer there, and ships at most one InLine/SameRow/SameCol
 /// card (easy: cap only).
-({int reach, bool murdererPlaced, int placed}) _measure(CaseData c) {
-  final pass = Deducer(
+({int reach, bool murdererPlaced, int placed}) _measure(MurderCase c) {
+  final pass = DeductionEngine(
     gridSize: c.gridSize,
     rooms: c.rooms,
     clues: c.clues,
     suspectIds: [for (final s in c.suspects) s.id],
     victimPos: c.victimPos,
     objects: c.objects,
-    tier: DeduceTier.singles,
+    tier: DeductionTier.singles,
   ).singlesPass()!;
   final room = c.rooms.firstWhere((r) => r.cells.contains(c.victimPos));
   return (

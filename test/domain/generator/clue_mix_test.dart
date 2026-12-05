@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/clue_eval.dart';
+import 'package:murdoku/domain/clue_evaluation.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
@@ -20,7 +20,7 @@ import 'package:murdoku/domain/solver.dart';
 /// row/col/beside, and at most one candidate per (suspect, kind).
 void main() {
   /// The kind of an object id in case [c] (issue 113: cards render kinds).
-  ObjectKind kindOf(CaseData c, String objectId) =>
+  ObjectKind kindOf(MurderCase c, String objectId) =>
       c.objects.firstWhere((o) => o.id == objectId).kind;
 
   /// The [objectId] when [clue] names an object (either polarity), null
@@ -39,7 +39,7 @@ void main() {
   /// by a negated one, narrowed to (or stripped of) the rooms holding an
   /// item clue's kind.
   Set<String> possibleRooms(
-    CaseData c,
+    MurderCase c,
     String suspectId,
     Iterable<Clue> cards,
   ) {

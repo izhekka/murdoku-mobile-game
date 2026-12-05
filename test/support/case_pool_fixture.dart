@@ -6,7 +6,7 @@ Pos _pos(int row, int col) => (row: row, col: col);
 /// [difficulty] whose [seed] makes distinct cases distinct (`==` compares
 /// the seed). Shape mirrors the storage test fixture; pool tests exercise
 /// transport and controller logic, not generation.
-CaseData poolCase(Difficulty difficulty, int seed) {
+MurderCase poolCase(Difficulty difficulty, int seed) {
   final rooms = [
     for (var r = 0; r < 5; r++)
       RoomDef(
@@ -15,7 +15,7 @@ CaseData poolCase(Difficulty difficulty, int seed) {
         cells: [for (var c = 0; c < 5; c++) _pos(r, c)],
       ),
   ];
-  return CaseData(
+  return MurderCase(
     seed: seed,
     difficulty: difficulty,
     rooms: rooms,

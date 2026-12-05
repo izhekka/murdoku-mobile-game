@@ -25,7 +25,7 @@ export 'board_painters.dart';
 class BoardView extends StatefulWidget {
   const BoardView({
     super.key,
-    required this.caseData,
+    required this.murderCase,
     required this.placed,
     required this.xMarks,
     required this.selectedSuspectId,
@@ -35,7 +35,7 @@ class BoardView extends StatefulWidget {
     this.dimRowsAndCols = true,
   });
 
-  final CaseData caseData;
+  final MurderCase murderCase;
   final Map<String, Pos> placed;
   final Set<Pos> xMarks;
   final String? selectedSuspectId;
@@ -57,8 +57,8 @@ class _BoardViewState extends State<BoardView> {
   Pos? _lastDragCell;
 
   void _fireDrag(Offset local, double cell, int g) {
-    var col = (local.dx / cell).floor().clamp(0, g - 1);
-    var row = (local.dy / cell).floor().clamp(0, g - 1);
+    final col = (local.dx / cell).floor().clamp(0, g - 1);
+    final row = (local.dy / cell).floor().clamp(0, g - 1);
     final p = (row: row, col: col);
     if (p == _lastDragCell) return;
     _lastDragCell = p;
@@ -67,7 +67,7 @@ class _BoardViewState extends State<BoardView> {
 
   @override
   Widget build(BuildContext context) {
-    final g = widget.caseData.gridSize;
+    final g = widget.murderCase.gridSize;
     // Cartoon skins repaint the board as solid room blocks (issue 23); the
     // classic skin keeps its per-cell borders (maybeOf null → classic).
     final tokens = SkinScope.maybeOf(context);
@@ -81,7 +81,7 @@ class _BoardViewState extends State<BoardView> {
           // leave its cells untappable.
           final side = math.min(constraints.maxWidth, constraints.maxHeight);
           final cell = side / g;
-          final anchors = _roomAnchors(widget.caseData);
+          final anchors = _roomAnchors(widget.murderCase);
           final scheme = Theme.of(context).colorScheme;
 
           return GestureDetector(
@@ -109,7 +109,7 @@ class _BoardViewState extends State<BoardView> {
                         height: cell,
                         child: _Cell(
                           key: Key('cell_${row}_$col'),
-                          caseData: widget.caseData,
+                          murderCase: widget.murderCase,
                           cellSize: cell,
                           pos: (row: row, col: col),
                           placed: widget.placed,
@@ -139,7 +139,7 @@ class _BoardViewState extends State<BoardView> {
                         child: _RoomBadge(
                           roomNumber: _roomBadgeNumber(
                             anchors,
-                            widget.caseData,
+                            widget.murderCase,
                             anchor,
                           ),
                           tokens: tokens,
@@ -173,7 +173,7 @@ class _BoardViewState extends State<BoardView> {
       child: CustomPaint(
         size: Size(side, side),
         painter: ItemGroupPainter(
-          objects: widget.caseData.objects,
+          objects: widget.murderCase.objects,
           cellSize: cell,
           color: ink.withValues(alpha: 0.6),
           lineWidth: math.max(2, cell * 0.06),
@@ -196,7 +196,7 @@ class _BoardViewState extends State<BoardView> {
       child: CustomPaint(
         size: Size(side, side),
         painter: SkinRoomPainter(
-          rooms: widget.caseData.rooms,
+          rooms: widget.murderCase.rooms,
           gridSize: g,
           cellSize: cell,
           tints: tokens.roomTints,
@@ -229,7 +229,7 @@ class _BoardViewState extends State<BoardView> {
           child: CustomPaint(
             size: Size(side, side),
             painter: SkinRoomWallPainter(
-              rooms: widget.caseData.rooms,
+              rooms: widget.murderCase.rooms,
               gridSize: g,
               cellSize: cell,
               mortarColor: tokens.mortarColor,
@@ -245,17 +245,17 @@ class _BoardViewState extends State<BoardView> {
 
 /// Anchor cell of each room (top-left-most, victim cell excluded): carries
 /// the number badge shown in the legend.
-Set<Pos> _roomAnchors(CaseData caseData) => {
-  for (final room in caseData.rooms)
+Set<Pos> _roomAnchors(MurderCase murderCase) => {
+  for (final room in murderCase.rooms)
     ([...room.cells]
           ..sort((a, b) => a.row != b.row ? a.row - b.row : a.col - b.col))
-        .firstWhere((cell) => cell != caseData.victimPos),
+        .firstWhere((cell) => cell != murderCase.victimPos),
 };
 
 /// The 1-based room number for a badge anchor cell, null elsewhere.
-int? _roomBadgeNumber(Set<Pos> anchors, CaseData caseData, Pos pos) =>
+int? _roomBadgeNumber(Set<Pos> anchors, MurderCase murderCase, Pos pos) =>
     anchors.contains(pos)
-    ? caseData.rooms.indexWhere((r) => r.contains(pos)) + 1
+    ? murderCase.rooms.indexWhere((r) => r.contains(pos)) + 1
     : null;
 
 /// The suspect sitting at [p], or null when the cell is guest-free.
@@ -272,8 +272,12 @@ bool _isBlocking(List<ObjectDef> objectHere) =>
 
 /// The cell's marked guests in guest-panel order (issue 131): slot n holds
 /// the n-th id, so marks never move when others change.
-List<String> _markedIds(CaseData c, Map<String, Set<Pos>> notes, Pos p) => [
-  for (final s in c.suspects)
+List<String> _markedIds(
+  MurderCase murderCase,
+  Map<String, Set<Pos>> notes,
+  Pos p,
+) => [
+  for (final s in murderCase.suspects)
     if (notes[s.id]?.contains(p) ?? false) s.id,
 ];
 
@@ -294,7 +298,7 @@ BoxDecoration? _cellDecoration(Color? fill, Border? border) =>
 class _Cell extends StatelessWidget {
   const _Cell({
     super.key,
-    required this.caseData,
+    required this.murderCase,
     required this.cellSize,
     required this.pos,
     required this.placed,
@@ -305,7 +309,7 @@ class _Cell extends StatelessWidget {
     required this.onCellTap,
   });
 
-  final CaseData caseData;
+  final MurderCase murderCase;
   final double cellSize;
   final Pos pos;
   final Map<String, Pos> placed;
@@ -318,17 +322,16 @@ class _Cell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final c = caseData;
     final pos = this.pos;
-    final g = c.gridSize;
+    final g = murderCase.gridSize;
 
-    final roomIndex = c.rooms.indexWhere((r) => r.contains(pos));
-    final room = c.rooms[roomIndex];
-    final isVictim = pos == c.victimPos;
+    final roomIndex = murderCase.rooms.indexWhere((r) => r.contains(pos));
+    final room = murderCase.rooms[roomIndex];
+    final isVictim = pos == murderCase.victimPos;
     final suspectIdHere = _suspectAt(placed, pos);
     final hasX = xMarks.contains(pos);
-    final objectHere = c.objects.where((o) => o.pos == pos).toList();
-    final markedIds = _markedIds(c, notes, pos);
+    final objectHere = murderCase.objects.where((o) => o.pos == pos).toList();
+    final markedIds = _markedIds(murderCase, notes, pos);
 
     final rowBlocked = _rowDimmed(placed.values, pos, dimRowsAndCols);
     final colBlocked = _colDimmed(placed.values, pos, dimRowsAndCols);
@@ -338,7 +341,7 @@ class _Cell extends StatelessWidget {
 
     final scheme = Theme.of(context).colorScheme;
     final (cellFill, cellBorder) = _cellVisual(
-      c: c,
+      murderCase: murderCase,
       pos: pos,
       g: g,
       room: room,
@@ -355,7 +358,7 @@ class _Cell extends StatelessWidget {
         ? l10n.stateVictim
         : _cellState(
             l10n,
-            c,
+            murderCase,
             suspectIdHere: suspectIdHere,
             hasX: hasX,
             markedIds: markedIds,
@@ -372,13 +375,13 @@ class _Cell extends StatelessWidget {
             scheme,
             tokens,
             cartoon,
-            c,
+            murderCase,
             pos,
             spritePad: spritePad,
             cellSize: cellSize,
           )
         : _guestContent(
-            c,
+            murderCase,
             suspectIdHere: suspectIdHere,
             hasX: hasX,
             markedIds: markedIds,
@@ -413,7 +416,7 @@ class _Cell extends StatelessWidget {
   /// The cell's fill (both skins) and border (classic only): cartoon cells
   /// keep only state overlays over the painter's room blocks (issue 23).
   (Color?, Border?) _cellVisual({
-    required CaseData c,
+    required MurderCase murderCase,
     required Pos pos,
     required int g,
     required RoomDef room,
@@ -430,7 +433,7 @@ class _Cell extends StatelessWidget {
     }
     return (
       _classicFill(
-        c,
+        murderCase,
         pos,
         g,
         roomIndex,
@@ -439,7 +442,7 @@ class _Cell extends StatelessWidget {
         colBlocked,
         scheme,
       ),
-      _cellBorder(c, pos, g, room, scheme),
+      _cellBorder(murderCase, pos, g, room, scheme),
     );
   }
 
@@ -464,7 +467,7 @@ class _Cell extends StatelessWidget {
   /// dark: the container, unchanged at 8.0:1) — the same mapping
   /// skinTokensFor(classic) carries in [SkinTokens.victimFill].
   Color _classicFill(
-    CaseData c,
+    MurderCase murderCase,
     Pos pos,
     int g,
     int roomIndex,
@@ -487,7 +490,7 @@ class _Cell extends StatelessWidget {
 
   /// Room boundary: thicker edge where the neighbor belongs to another room.
   Border _cellBorder(
-    CaseData c,
+    MurderCase murderCase,
     Pos pos,
     int g,
     RoomDef room,
@@ -495,10 +498,10 @@ class _Cell extends StatelessWidget {
   ) {
     const thin = 0.5;
     const thick = 2.5;
-    final northRoom = _adjacentRoom(c, pos, g, -1, 0);
-    final westRoom = _adjacentRoom(c, pos, g, 0, -1);
-    final southRoom = _adjacentRoom(c, pos, g, 1, 0);
-    final eastRoom = _adjacentRoom(c, pos, g, 0, 1);
+    final northRoom = _adjacentRoom(murderCase, pos, g, -1, 0);
+    final westRoom = _adjacentRoom(murderCase, pos, g, 0, -1);
+    final southRoom = _adjacentRoom(murderCase, pos, g, 1, 0);
+    final eastRoom = _adjacentRoom(murderCase, pos, g, 0, 1);
     return Border(
       top: BorderSide(
         width: _edgeWidth(northRoom != room.id, thick, thin),
@@ -520,11 +523,17 @@ class _Cell extends StatelessWidget {
   }
 
   /// The room across (dRow, dCol), or null off the board edge.
-  String? _adjacentRoom(CaseData c, Pos pos, int g, int dRow, int dCol) {
+  String? _adjacentRoom(
+    MurderCase murderCase,
+    Pos pos,
+    int g,
+    int dRow,
+    int dCol,
+  ) {
     final row = pos.row + dRow;
     final col = pos.col + dCol;
     final inside = row >= 0 && row < g && col >= 0 && col < g;
-    return inside ? roomOf(c.rooms, (row: row, col: col)) : null;
+    return inside ? roomOf(murderCase.rooms, (row: row, col: col)) : null;
   }
 
   double _edgeWidth(bool boundary, double thick, double thin) =>
@@ -534,19 +543,19 @@ class _Cell extends StatelessWidget {
   /// the notes/furniture/blocked descriptors.
   String _cellState(
     AppLocalizations l10n,
-    CaseData c, {
+    MurderCase murderCase, {
     required String? suspectIdHere,
     required bool hasX,
     required List<String> markedIds,
     required List<ObjectDef> objectHere,
   }) {
     if (suspectIdHere != null) {
-      return c.suspects.firstWhere((s) => s.id == suspectIdHere).name;
+      return murderCase.suspects.firstWhere((s) => s.id == suspectIdHere).name;
     }
     return [
       if (hasX) l10n.stateExcluded,
-      ?_marksState(l10n, c, markedIds),
-      ?_furnitureState(l10n, c, objectHere),
+      ?_marksState(l10n, murderCase, markedIds),
+      ?_furnitureState(l10n, murderCase, objectHere),
       if (_isBlocking(objectHere)) l10n.stateBlocked,
     ].join(' · ');
   }
@@ -554,12 +563,13 @@ class _Cell extends StatelessWidget {
   /// "maybe {names}" for the cell's marked guests; null without marks.
   String? _marksState(
     AppLocalizations l10n,
-    CaseData c,
+    MurderCase murderCase,
     List<String> markedIds,
   ) {
     if (markedIds.isEmpty) return null;
     final names = [
-      for (final id in markedIds) c.suspects.firstWhere((s) => s.id == id).name,
+      for (final id in markedIds)
+        murderCase.suspects.firstWhere((s) => s.id == id).name,
     ];
     return l10n.stateNotes(names.join(', '));
   }
@@ -567,13 +577,13 @@ class _Cell extends StatelessWidget {
   /// The localized furniture noun when the cell holds an item; null.
   String? _furnitureState(
     AppLocalizations l10n,
-    CaseData c,
+    MurderCase murderCase,
     List<ObjectDef> objectHere,
   ) => objectHere.isEmpty
       ? null
       : NameForms.forLocale(
           l10n.localeName,
-          c,
+          murderCase,
         ).objectNom(objectHere.first.kind);
 
   /// The sprite inset per side: the wall pass plus the mock's 2px gap
@@ -603,15 +613,15 @@ class _Cell extends StatelessWidget {
     ColorScheme scheme,
     SkinTokens? tokens,
     bool cartoon,
-    CaseData c,
+    MurderCase murderCase,
     Pos pos, {
     required double spritePad,
     required double cellSize,
   }) {
     final (l, t, r, b) = cartoon && tokens != null
         ? roomTileInsets(
-            c.rooms,
-            c.gridSize,
+            murderCase.rooms,
+            murderCase.gridSize,
             pos.row,
             pos.col,
             tokens.roomLineWidth,
@@ -670,7 +680,7 @@ class _Cell extends StatelessWidget {
   /// A non-victim cell: furniture underlay and the occupant. The room
   /// number badge is a board-level layer above the walls (issue 90).
   Widget _guestContent(
-    CaseData c, {
+    MurderCase murderCase, {
     required String? suspectIdHere,
     required bool hasX,
     required List<String> markedIds,
@@ -687,7 +697,7 @@ class _Cell extends StatelessWidget {
         : null;
     final suspectIndexHere = suspectIdHere == null
         ? null
-        : c.suspects.indexWhere((s) => s.id == suspectIdHere);
+        : murderCase.suspects.indexWhere((s) => s.id == suspectIdHere);
     final underlay = _furnitureUnderlay(
       objectHere,
       itemIcon,
@@ -704,7 +714,7 @@ class _Cell extends StatelessWidget {
           padding: EdgeInsets.all(spritePad),
           child: ClipRect(
             child: _occupant(
-              c,
+              murderCase,
               suspectIdHere,
               suspectIndexHere,
               hasX,
@@ -745,7 +755,7 @@ class _Cell extends StatelessWidget {
   /// The cell's main occupant: guest avatar, notes marks, then the static
   /// X/furniture/nothing tail.
   Widget _occupant(
-    CaseData c,
+    MurderCase murderCase,
     String? suspectIdHere,
     int? suspectIndexHere,
     bool hasX,
@@ -768,7 +778,7 @@ class _Cell extends StatelessWidget {
       );
     }
     if (markedIds.isNotEmpty) {
-      return _marksGrid(c, markedIds);
+      return _marksGrid(murderCase, markedIds);
     }
     return _furnitureOrX(
       hasX,
@@ -816,7 +826,7 @@ class _Cell extends StatelessWidget {
   /// the LAID-OUT inner box (LayoutBuilder), not the raw cell size —
   /// classic cells inset content by their border, and slot thirds of the
   /// full cell would clip the last column/row.
-  Widget _marksGrid(CaseData c, List<String> ids) {
+  Widget _marksGrid(MurderCase murderCase, List<String> ids) {
     return LayoutBuilder(
       builder: (context, inner) {
         final slot = inner.maxWidth / 3;
@@ -832,7 +842,7 @@ class _Cell extends StatelessWidget {
                   child: Center(
                     child: Avatar(
                       color: suspectColor(
-                        c.suspects.indexWhere((s) => s.id == ids[n]),
+                        murderCase.suspects.indexWhere((s) => s.id == ids[n]),
                       ),
                       selected: false,
                       size: slot * 0.8,

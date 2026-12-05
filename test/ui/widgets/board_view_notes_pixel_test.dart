@@ -21,7 +21,7 @@ import 'package:murdoku/ui/widgets/board_view.dart';
 /// furniture in a marked cell demotes to the small top-left sprite, and
 /// `dimRowsAndCols: false` removes the occupancy fill next to a placed
 /// guest on classic and on a cartoon skin.
-final CaseData fixture = generateCase(difficulty: Difficulty.easy, seed: 3);
+final MurderCase fixture = generateCase(difficulty: Difficulty.easy, seed: 3);
 
 const _captureKey = Key('notes_pixel_capture');
 
@@ -30,7 +30,7 @@ const double _cellLogical = 64;
 const int _pxWidth = 640;
 
 /// The first furniture-free non-victim cell of [c].
-Pos _cleanCell(CaseData c) => [
+Pos _cleanCell(MurderCase c) => [
   for (var row = 0; row < c.gridSize; row++)
     for (var col = 0; col < c.gridSize; col++)
       if (c.objects.every((o) => o.pos != (row: row, col: col)) &&
@@ -39,7 +39,7 @@ Pos _cleanCell(CaseData c) => [
 ].first;
 
 /// The first same-row cell of [pos] that is free of guest/victim rules.
-Pos _peerOf(Pos pos, CaseData c) => [
+Pos _peerOf(Pos pos, MurderCase c) => [
   for (var col = 0; col < c.gridSize; col++)
     if ((row: pos.row, col: col) != pos &&
         (row: pos.row, col: col) != c.victimPos)
@@ -47,7 +47,7 @@ Pos _peerOf(Pos pos, CaseData c) => [
 ].first;
 
 /// The first cell outside [pos]'s row and column, not the victim.
-Pos _controlCell(Pos pos, CaseData c) => [
+Pos _controlCell(Pos pos, MurderCase c) => [
   for (var row = 0; row < c.gridSize; row++)
     for (var col = 0; col < c.gridSize; col++)
       if (row != pos.row &&
@@ -78,7 +78,7 @@ Future<void> _pumpMarks(
   Widget board() => RepaintBoundary(
     key: _captureKey,
     child: BoardView(
-      caseData: fixture,
+      murderCase: fixture,
       placed: placed,
       xMarks: const {},
       notes: notes,

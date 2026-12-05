@@ -41,7 +41,7 @@ class PauseMenuSheet extends StatelessWidget {
       router.push(location);
     }
 
-    Widget title = Padding(
+    final Widget title = Padding(
       padding: const EdgeInsets.all(16),
       child: Text(
         l10n.pauseMenuTitle,

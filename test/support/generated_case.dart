@@ -9,9 +9,9 @@ import 'package:murdoku/domain/models.dart';
 /// passes no longer fit a test run. A test that measures generation itself
 /// (a counter, a timing) or needs a second, independent generation calls
 /// `generateCase` directly.
-CaseData generatedCase(Difficulty difficulty, int seed) => _cases.putIfAbsent(
+MurderCase generatedCase(Difficulty difficulty, int seed) => _cases.putIfAbsent(
   '${difficulty.name}/$seed',
   () => generateCase(difficulty: difficulty, seed: seed),
 );
 
-final _cases = <String, CaseData>{};
+final _cases = <String, MurderCase>{};

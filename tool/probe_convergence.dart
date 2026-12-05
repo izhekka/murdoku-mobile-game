@@ -70,7 +70,7 @@ int? storedSeedFor(Difficulty difficulty, int seed) {
 /// plain `dart run` tool cannot — so CHANGE BOTH TOGETHER (and the digest
 /// test's own suite is the executable parity check: its literals are the
 /// values pinned in test/tool/probe_convergence_test.dart).
-String digestOf(CaseData c) {
+String digestOf(MurderCase c) {
   var hash = 0xcbf29ce484222325;
   for (final byte in utf8.encode(jsonEncode(c.toJson()))) {
     hash ^= byte;

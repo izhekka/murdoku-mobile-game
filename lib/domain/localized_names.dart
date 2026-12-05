@@ -98,9 +98,9 @@ class NameForms {
   NameForms._(this._locale, this._case);
 
   final String _locale;
-  final CaseData _case;
+  final MurderCase _case;
 
-  factory NameForms.forLocale(String locale, CaseData c) =>
+  factory NameForms.forLocale(String locale, MurderCase c) =>
       NameForms._(locale, c);
 
   bool get _ru => _locale == 'ru';

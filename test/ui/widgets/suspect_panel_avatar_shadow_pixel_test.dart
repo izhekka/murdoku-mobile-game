@@ -30,7 +30,7 @@ import 'package:murdoku/ui/widgets/suspect_panel.dart';
 /// only the edge centres.
 Pos p(int row, int col) => (row: row, col: col);
 
-final CaseData shadowCase = CaseData(
+final MurderCase shadowCase = MurderCase(
   seed: 5,
   difficulty: Difficulty.easy,
   rooms: [
@@ -114,7 +114,7 @@ void main() {
                 child: SkinScope(
                   tokens: comicTokens,
                   child: SuspectPanel(
-                    caseData: shadowCase,
+                    murderCase: shadowCase,
                     placed: const {},
                     selectedSuspectId: null,
                     onSuspectTap: (_) {},

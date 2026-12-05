@@ -12,7 +12,7 @@ import 'package:murdoku/app.dart';
 import 'package:murdoku/core/format.dart';
 import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/core/skins.dart';
-import 'package:murdoku/domain/game_logic.dart' show Tool;
+import 'package:murdoku/domain/board_rules.dart' show BoardTool;
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/localized_names.dart';
 import 'package:murdoku/domain/models.dart';
@@ -33,7 +33,7 @@ import '../widgets/suspect_panel_test.dart' show renderedPlainOf;
 
 Pos p(int row, int col) => (row: row, col: col);
 
-final CaseData fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
+final MurderCase fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
 
 /// Issue 16 proves the negated clue template renders on the real game
 /// screen, not just in hand-built suspect-panel fixtures.
@@ -48,7 +48,7 @@ final CaseData fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
 /// helpers and the assertions read one case.
 const standardFixtureSeed = 26;
 
-final CaseData standardCase = generateCase(
+final MurderCase standardCase = generateCase(
   difficulty: Difficulty.standard,
   seed: standardFixtureSeed,
 );
@@ -58,7 +58,7 @@ final CaseData standardCase = generateCase(
 /// from it per call, so however the running case was started — through
 /// [pumpGame] or through the home-screen UI — taps stay on target and
 /// the stale-geometry bug class from issue 19 cannot reappear.
-CaseData currentCase() => container.read(gameControllerProvider)!.caseData;
+MurderCase currentCase() => container.read(gameControllerProvider)!.murderCase;
 
 late ProviderContainer container;
 
@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      container.read(gameControllerProvider)!.caseData.itemSet,
+      container.read(gameControllerProvider)!.murderCase.itemSet,
       ItemSetSetting.cozy,
     );
     expect(
@@ -1889,7 +1889,7 @@ void main() {
 
   group('notes mode (issue 131)', () {
     /// Non-victim cells outside the running case's solution, for note marks.
-    List<Pos> noteCells(CaseData c, [int count = 2]) => [
+    List<Pos> noteCells(MurderCase c, [int count = 2]) => [
       for (var row = 0; row < c.gridSize; row++)
         for (var col = 0; col < c.gridSize; col++)
           if ((row: row, col: col) != c.victimPos &&
@@ -1934,7 +1934,7 @@ void main() {
       tester,
     ) async {
       await pumpGame(tester);
-      expect(container.read(gameControllerProvider)!.tool, Tool.place);
+      expect(container.read(gameControllerProvider)!.tool, BoardTool.place);
     });
 
     testWidgets('the chooser opens from the first button with both rows and '
@@ -1983,7 +1983,7 @@ void main() {
       final l10n = l10nOf(tester);
       await chooseNotes(tester);
 
-      expect(container.read(gameControllerProvider)!.tool, Tool.notes);
+      expect(container.read(gameControllerProvider)!.tool, BoardTool.notes);
       expect(find.byIcon(Icons.edit_note), findsOneWidget);
       expect(find.text(l10n.toolNotes), findsOneWidget);
 
@@ -2037,7 +2037,7 @@ void main() {
       final notifier = container.read(gameControllerProvider.notifier);
       final cells = noteCells(currentCase());
       notifier.selectSuspect('s0');
-      notifier.setTool(Tool.notes);
+      notifier.setTool(BoardTool.notes);
       for (final c in cells) {
         notifier.tapCell(c);
       }

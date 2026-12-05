@@ -1,4 +1,4 @@
-import 'package:murdoku/domain/clue_eval.dart';
+import 'package:murdoku/domain/clue_evaluation.dart';
 import 'package:murdoku/domain/models.dart';
 
 /// Core backtracking search shared by [countSolutions] and [firstSolution].
@@ -27,7 +27,7 @@ int _search({
     for (var i = 0; i < suspectIds.length; i++) suspectIds[i]: i,
   };
   final clueMasks = clues.map((clue) => _clueMaskFor(clue, indexOf)).toList();
-  final state = _SearchState(
+  final state = _SearchRun(
     gridSize: gridSize,
     rooms: rooms,
     clues: clues,
@@ -46,8 +46,8 @@ int _search({
 
 /// Mutable state of one backtracking search run: config fields are
 /// read-only, the search fields mutate in place (issue 35 decomposition).
-class _SearchState {
-  _SearchState({
+class _SearchRun {
+  _SearchRun({
     required this.gridSize,
     required this.rooms,
     required this.clues,

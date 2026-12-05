@@ -9,23 +9,23 @@ import 'package:murdoku/ui/widgets/item_sprite.dart';
 
 /// Opens the per-case legend: room color swatches with names, and every item
 /// kind appearing in the case with its name and occupiability hint.
-Future<void> showLegendSheet(BuildContext context, CaseData caseData) {
+Future<void> showLegendSheet(BuildContext context, MurderCase murderCase) {
   return showModalBottomSheet<void>(
     context: context,
-    builder: (sheetContext) => LegendSheet(caseData: caseData),
+    builder: (sheetContext) => LegendSheet(murderCase: murderCase),
   );
 }
 
 class LegendSheet extends StatelessWidget {
-  const LegendSheet({super.key, required this.caseData});
+  const LegendSheet({super.key, required this.murderCase});
 
-  final CaseData caseData;
+  final MurderCase murderCase;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final names = NameForms.forLocale(l10n.localeName, caseData);
-    final g = caseData.gridSize;
+    final names = NameForms.forLocale(l10n.localeName, murderCase);
+    final g = murderCase.gridSize;
     final tokens = SkinScope.maybeOf(context);
     final cartoon = tokens != null && tokens.isCartoon;
     final roomColors = _roomColors(cartoon, tokens, g);
@@ -64,7 +64,7 @@ class LegendSheet extends StatelessWidget {
     // The sheet is a root-navigator route: the game screen's scope cannot
     // reach it, so it self-scopes from the case's own set (issue 137).
     return ItemSetScope(
-      itemSet: caseData.itemSet,
+      itemSet: murderCase.itemSet,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -135,7 +135,7 @@ class LegendSheet extends StatelessWidget {
     ColorScheme scheme,
     List<Color> roomColors,
   ) => [
-    for (var i = 0; i < caseData.rooms.length; i++)
+    for (var i = 0; i < murderCase.rooms.length; i++)
       Padding(
         key: ValueKey('legend_room_$i'),
         padding: const EdgeInsets.symmetric(vertical: 6),
@@ -144,7 +144,9 @@ class LegendSheet extends StatelessWidget {
             _roomSwatch(i, cartoon, tokens, scheme, roomColors),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('${i + 1} — ${names.roomNom(caseData.rooms[i].id)}'),
+              child: Text(
+                '${i + 1} — ${names.roomNom(murderCase.rooms[i].id)}',
+              ),
             ),
           ],
         ),
@@ -227,7 +229,7 @@ class LegendSheet extends StatelessWidget {
   /// order.
   List<ObjectKind> _seenKinds() {
     final seenKinds = <ObjectKind>[];
-    for (final item in caseData.objects) {
+    for (final item in murderCase.objects) {
       if (!seenKinds.contains(item.kind)) seenKinds.add(item.kind);
     }
     return seenKinds;

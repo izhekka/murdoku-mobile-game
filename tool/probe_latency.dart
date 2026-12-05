@@ -55,7 +55,7 @@ List<SweepRow> sweepLatency(
   int start = 1,
   int end = 150,
   void Function(SweepRow row)? onRow,
-  CaseData Function(int seed)? generate,
+  MurderCase Function(int seed)? generate,
 }) {
   final run =
       generate ?? (seed) => generateCase(difficulty: difficulty, seed: seed);
@@ -66,7 +66,7 @@ List<SweepRow> sweepLatency(
 
 SweepRow _measure(
   int seed,
-  CaseData Function(int seed) generate,
+  MurderCase Function(int seed) generate,
   void Function(SweepRow row)? onRow,
 ) {
   final watch = Stopwatch()..start();

@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:murdoku/core/item_sets.dart';
-import 'package:murdoku/domain/deducer.dart';
+import 'package:murdoku/domain/deduction_engine.dart';
 import 'package:murdoku/domain/generator/furniture.dart';
 import 'package:murdoku/domain/generator/rooms.dart';
 import 'package:murdoku/domain/generator/victim_room_pin.dart';
@@ -194,7 +194,7 @@ const roomNamePool = _roomNames;
 /// and throws the give-up [StateError] deterministically, re-covering the
 /// give-up/rethrow lines the #93 take-all pool left without a natural
 /// exhaust seed.
-CaseData generateCase({
+MurderCase generateCase({
   required Difficulty difficulty,
   required int seed,
   int maxWiden = 3,
@@ -235,7 +235,7 @@ CaseData generateCase({
 /// (0 pins the give-up rethrow) and behaves as 0 below zero. On give-up
 /// the FIRST exhausted window's error is rethrown — its message carries
 /// the requested seed.
-CaseData generateCaseWithRecovery({
+MurderCase generateCaseWithRecovery({
   required Difficulty difficulty,
   required int seed,
   int recoveryWindows = _recoveredWindows,
@@ -262,10 +262,11 @@ CaseData generateCaseWithRecovery({
 /// Issue 125: the add sites never complete a pinning pair (final guard
 /// here); issue 119 / ADR 0015: too many directly pinned guests; issue 130:
 /// more than one positional card.
-bool _overPinned(List<Clue> clues, _Prepared prep) =>
+bool _overPinned(List<Clue> clues, _GeneratedLayout layout) =>
     hasPinningPair(clues) ||
     overPositionalCap(clues) ||
-    directPinnedGuests(clues, prep.objects, prep.rooms).length > _maxDirectPins;
+    directPinnedGuests(clues, layout.objects, layout.rooms).length >
+        _maxDirectPins;
 
 /// Issue 125: the cards of [clues] that form a pinning pair — one guest's
 /// positive `InLine` row plus `InLine` column, or `SameRow` plus `SameCol`
@@ -305,8 +306,8 @@ String? _target(Clue c) => switch (c) {
 bool hasPinningPair(List<Clue> clues) => pinningPairCards(clues).isNotEmpty;
 
 /// Everything the clue pipeline needs about one generated layout.
-class _Prepared {
-  const _Prepared({
+class _GeneratedLayout {
+  const _GeneratedLayout({
     required this.rooms,
     required this.suspects,
     required this.solution,
@@ -323,7 +324,7 @@ class _Prepared {
   final List<ObjectDef> objects;
 }
 
-CaseData? _attempt(
+MurderCase? _attempt(
   Difficulty difficulty,
   int seed,
   int widen,
@@ -333,39 +334,39 @@ CaseData? _attempt(
   // clue pipeline continues on the same stream — exactly like the original
   // inline flow (pinned by the golden-digest test).
   final rng = Random(seed);
-  final prep = _prepare(difficulty, widen, rng, itemSet);
-  if (prep == null) return null;
-  final clues = _buildClueSet(difficulty, prep, widen, rng);
+  final layout = _prepare(difficulty, widen, rng, itemSet);
+  if (layout == null) return null;
+  final clues = _buildClueSet(difficulty, layout, widen, rng);
   if (clues == null) return null;
   // Issue 119 / ADR 0015: too many directly pinned guests lets the player
   // name the accused by elimination; the retry/widen loop continues.
-  if (_overPinned(clues, prep)) return null;
+  if (_overPinned(clues, layout)) return null;
   // Issue 121 / ADR 0016: the murderer must need real deduction.
   if (!murdererAmbiguityOk(
     difficulty: difficulty,
     gridSize: difficulty.gridSize,
-    rooms: prep.rooms,
+    rooms: layout.rooms,
     clues: clues,
-    suspectIds: suspectIds(prep.suspects),
-    victimPos: prep.victimPos,
-    objects: prep.objects,
-    murdererId: prep.murdererId,
+    suspectIds: suspectIds(layout.suspects),
+    victimPos: layout.victimPos,
+    objects: layout.objects,
+    murdererId: layout.murdererId,
   )) {
     return null;
   }
 
-  return CaseData(
+  return MurderCase(
     seed: seed,
     difficulty: difficulty,
     gridSize: difficulty.gridSize,
     itemSet: itemSet,
-    rooms: prep.rooms,
-    objects: prep.objects,
-    suspects: prep.suspects,
-    victimPos: prep.victimPos,
-    murdererId: prep.murdererId,
+    rooms: layout.rooms,
+    objects: layout.objects,
+    suspects: layout.suspects,
+    victimPos: layout.victimPos,
+    murdererId: layout.murdererId,
     clues: clues,
-    solution: prep.solution,
+    solution: layout.solution,
   );
 }
 
@@ -373,7 +374,7 @@ CaseData? _attempt(
 /// victim and furniture. The rng call order is part of the deterministic
 /// contract — every shuffle below happens exactly where it did before
 /// (issue 35 decomposition; pinned by the golden-digest test).
-_Prepared? _prepare(
+_GeneratedLayout? _prepare(
   Difficulty difficulty,
   int widen,
   Random rng,
@@ -424,7 +425,7 @@ _Prepared? _prepare(
   );
   if (objects == null) return null;
 
-  return _Prepared(
+  return _GeneratedLayout(
     rooms: rooms,
     suspects: suspects,
     solution: solution,
@@ -481,29 +482,29 @@ Pos? _pickVictimPos(RoomDef victimRoom, Map<String, Pos> solution, Random rng) {
 /// difficulty's clue window under its tier's chain gate (issue #106).
 List<Clue>? _buildClueSet(
   Difficulty difficulty,
-  _Prepared prep,
+  _GeneratedLayout layout,
   int widen,
   Random rng,
 ) {
   final g = difficulty.gridSize;
   final maxClues = difficulty.maxClues + widen;
-  final tier = deduceTierFor(difficulty);
+  final tier = deductionTierFor(difficulty);
   // Issue #93 leak-rule anchor: the room the victim stands in. The murderer
   // rule ("one guest shares a room with the victim") makes every positive
   // reference to that room a killer-naming card, so the pool builders below
   // never emit the excluded classes.
-  final victimRoomId = roomOf(prep.rooms, prep.victimPos)!;
+  final victimRoomId = roomOf(layout.rooms, layout.victimPos)!;
 
   // 5. clue pool: candidates true of the solution, every shuffled candidate
   // kept (see the cap comment above the pool literal).
   final pool = _cluePool(
     difficulty,
-    prep.suspects,
-    prep.rooms,
-    prep.solution,
-    prep.victimPos,
+    layout.suspects,
+    layout.rooms,
+    layout.solution,
+    layout.victimPos,
     victimRoomId,
-    prep.objects,
+    layout.objects,
     rng,
   );
 
@@ -511,33 +512,33 @@ List<Clue>? _buildClueSet(
   final minimized = _minimizeToChain(
     pool,
     g,
-    prep.rooms,
-    suspectIds(prep.suspects),
-    prep.victimPos,
-    prep.objects,
+    layout.rooms,
+    suspectIds(layout.suspects),
+    layout.victimPos,
+    layout.objects,
     tier,
   );
   if (minimized == null) return null;
   final picked = _fittedClueSet(
     difficulty,
-    prep,
+    layout,
     pool,
     minimized,
     maxClues,
     tier,
   );
   if (picked == null) return null;
-  // Issue 119/120: additions are chain-safe now that the deducer reports a
+  // Issue 119/120: additions are chain-safe now that the engine reports a
   // probe hypothesis that seats two guests in one house as a contradiction
   // (the old stall on standard seeds 7, 23, 51). The gate stays as a safety
   // net and drops the attempt instead of throwing.
   final solvable = _chainSolvable(
     g: g,
-    rooms: prep.rooms,
+    rooms: layout.rooms,
     clues: picked,
-    ids: suspectIds(prep.suspects),
-    victimPos: prep.victimPos,
-    objects: prep.objects,
+    ids: suspectIds(layout.suspects),
+    victimPos: layout.victimPos,
+    objects: layout.objects,
     tier: tier,
   );
   return _countDrop(solvable) ? picked : null;
@@ -550,7 +551,7 @@ bool _countDrop(bool solvable) {
 }
 
 /// Attempts the final chain gate dropped since start-up (issue 120: with
-/// the deducer clash fix it stays 0). A deliberate exception to the
+/// the engine clash fix it stays 0). A deliberate exception to the
 /// no-mutable-globals guideline: a test-only seam, never read by the app,
 /// and the only way to observe a silent drop from outside.
 int chainGateDrops = 0;
@@ -560,27 +561,27 @@ int chainGateDrops = 0;
 /// the window cannot be met or a suspect has no pool candidate (issue 111).
 List<Clue>? _fittedClueSet(
   Difficulty difficulty,
-  _Prepared prep,
+  _GeneratedLayout layout,
   List<Clue> pool,
   List<Clue> minimized,
   int maxClues,
-  DeduceTier tier,
+  DeductionTier tier,
 ) {
   final pruned = _prune(
     minimized,
     difficulty.gridSize,
-    prep.rooms,
-    suspectIds(prep.suspects),
-    prep.victimPos,
-    prep.objects,
+    layout.rooms,
+    suspectIds(layout.suspects),
+    layout.victimPos,
+    layout.objects,
     tier,
   );
   var picked = ensureCoverage(
     pruned,
     pool,
-    prep.suspects,
-    prep.objects,
-    prep.rooms,
+    layout.suspects,
+    layout.objects,
+    layout.rooms,
   );
   if (picked == null) return null;
   if (picked.length > maxClues) return null;
@@ -588,18 +589,25 @@ List<Clue>? _fittedClueSet(
     picked,
     pool,
     difficulty.minClues,
-    prep.objects,
-    prep.rooms,
+    layout.objects,
+    layout.rooms,
   );
   if (picked.length < difficulty.minClues || picked.length > maxClues) {
     return null;
   }
-  _topUpNegated(picked, pool, difficulty, maxClues, prep.objects, prep.rooms);
+  _topUpNegated(
+    picked,
+    pool,
+    difficulty,
+    maxClues,
+    layout.objects,
+    layout.rooms,
+  );
   return picked;
 }
 
 /// Issue #106 chain assertion, TEST-ONLY since issue 119: `_buildClueSet`
-/// drops an attempt whose final set stalls the deducer instead of
+/// drops an attempt whose final set stalls the engine instead of
 /// throwing (a safety net; since issue 120 it never fires on seeds 1..100).
 /// The seam stays so the throw branch and the shipped-set check remain
 /// pinned by deduction_chain_test.
@@ -616,7 +624,7 @@ void ensureChainSolvable({
   required List<String> ids,
   required Pos victimPos,
   required List<ObjectDef> objects,
-  required DeduceTier tier,
+  required DeductionTier tier,
 }) {
   if (_chainSolvable(
     g: g,
@@ -645,9 +653,9 @@ bool _chainSolvable({
   required List<String> ids,
   required Pos victimPos,
   required List<ObjectDef> objects,
-  required DeduceTier tier,
+  required DeductionTier tier,
 }) =>
-    Deducer(
+    DeductionEngine(
       gridSize: g,
       rooms: rooms,
       clues: clues,
@@ -660,7 +668,7 @@ bool _chainSolvable({
 
 /// Coverage: no suspect may end up without a clue (empty cards confuse
 /// players). Every pool clue is true of the solution, so additions are
-/// chain-safe (issue #106; issue 120 fixed the deducer clash that once broke
+/// chain-safe (issue #106; issue 120 fixed the engine clash that once broke
 /// this on standard seeds 7, 23 and 51).
 /// Returns null when an uncovered suspect has NO pool candidate — the
 /// attempt is dropped, never filled (issue #111). The old coverage fallback
@@ -1009,14 +1017,14 @@ bool murdererAmbiguityOk({
   required String murdererId,
 }) {
   if (difficulty == Difficulty.easy) return true;
-  final pass = Deducer(
+  final pass = DeductionEngine(
     gridSize: gridSize,
     rooms: rooms,
     clues: clues,
     suspectIds: suspectIds,
     victimPos: victimPos,
     objects: objects,
-    tier: DeduceTier.singles,
+    tier: DeductionTier.singles,
   ).singlesPass();
   if (pass == null) return false;
   final victimRoom = rooms.firstWhere((r) => r.cells.contains(victimPos));
@@ -1278,7 +1286,7 @@ bool _canDisplace(Clue clue) => _itemAnchoredId(clue) != null;
 /// picked set minus the card plus [clue] itself, exactly the settled check
 /// [forcedByPossibleRooms] applies to a candidate (and exactly the sweep
 /// counter's definition), so the swap only replaces cards whose information
-/// the arriving card plus the rest fully carries and the deducer state only
+/// the arriving card plus the rest fully carries and the engine state only
 /// tightens. Polarity-free: a negated arrival (a second BesideObject) can
 /// settle an earlier picked room-level card just as a positive one can.
 List<Clue> _displacementTargets(
@@ -1502,14 +1510,14 @@ List<String> suspectIds(List<Suspect> suspects) =>
 /// list, which is why an excluded class appearing in ANY rebuilt pool is
 /// impossible unless an emit site regressed. Lets leak_filter_test assert
 /// the pool itself, not only the shipped set.
-List<Clue> cluePoolFor(CaseData c) => _cluePool(
-  c.difficulty,
-  c.suspects,
-  c.rooms,
-  c.solution,
-  c.victimPos,
-  roomOf(c.rooms, c.victimPos)!,
-  c.objects,
+List<Clue> cluePoolFor(MurderCase murderCase) => _cluePool(
+  murderCase.difficulty,
+  murderCase.suspects,
+  murderCase.rooms,
+  murderCase.solution,
+  murderCase.victimPos,
+  roomOf(murderCase.rooms, murderCase.victimPos)!,
+  murderCase.objects,
   Random(0),
 );
 
@@ -1550,7 +1558,7 @@ Map<String, Pos>? _randomPlacement(
   bool coverAllRooms = false,
   bool murdererFirst = false,
 }) {
-  final search = _RandomPlacement(
+  final search = _RandomizedPlacement(
     g,
     rooms,
     victimRoomId,
@@ -1574,13 +1582,16 @@ Map<String, Pos>? _randomPlacement(
 /// placement_feasibility_test.dart pins it against an exhaustive search.
 bool placementFeasible(int g, List<RoomDef> rooms, String victimRoomId) {
   final room = rooms.firstWhere((r) => r.id == victimRoomId);
-  return room.cells.any((cell) => _Pairing(g, room, cell).coversAllRows());
+  return room.cells.any(
+    (cell) => _RowColumnMatching(g, room, cell).coversAllRows(),
+  );
 }
 
 /// One feasibility probe: every row but [cell]'s takes a column of its own
 /// outside [room], [cell]'s column excepted — an augmenting-path matching.
-class _Pairing {
-  _Pairing(this.g, this.room, this.cell) : takenBy = List<int>.filled(g, -1);
+class _RowColumnMatching {
+  _RowColumnMatching(this.g, this.room, this.cell)
+    : takenBy = List<int>.filled(g, -1);
 
   final int g;
   final RoomDef room;
@@ -1633,8 +1644,8 @@ class _Pairing {
 /// of its own — and the rows fill in around it. Searched in row order, a
 /// run of rows that missed the room was walked down to its failed leaf
 /// again and again: hundreds of nodes per 9×9 layout.
-class _RandomPlacement {
-  _RandomPlacement(
+class _RandomizedPlacement {
+  _RandomizedPlacement(
     this.g,
     this.rooms,
     this.victimRoomId,
@@ -1684,7 +1695,7 @@ class _RandomPlacement {
     final room = rooms.firstWhere((r) => r.id == victimRoomId);
     final cells = [...room.cells]..shuffle(rng);
     for (final cell in cells) {
-      if (!_Pairing(g, room, cell).coversAllRows()) continue;
+      if (!_RowColumnMatching(g, room, cell).coversAllRows()) continue;
       murdererRow = cell.row;
       usedCols[cell.col] = true;
       usedRooms.add(victimRoomId);
@@ -1776,7 +1787,8 @@ class _RandomPlacement {
 }
 
 /// Manhattan distance between two cells.
-int _manhattan(Pos a, Pos b) => (a.row - b.row).abs() + (a.col - b.col).abs();
+int _manhattanDistance(Pos from, Pos to) =>
+    (from.row - to.row).abs() + (from.col - to.col).abs();
 
 /// Assigns suspects to rows in order (one suspect per row via the placement
 /// search), so each suspect id maps to exactly one cell.
@@ -1995,7 +2007,7 @@ bool _onKind(Pos pos, List<ObjectDef> instances) =>
 bool _nearGuestAt(Pos pos, List<ObjectDef> instances, List<RoomDef> rooms) =>
     instances.any(
       (o) =>
-          _manhattan(pos, o.pos) == 1 &&
+          _manhattanDistance(pos, o.pos) == 1 &&
           roomOf(rooms, o.pos) == roomOf(rooms, pos),
     );
 
@@ -2006,7 +2018,7 @@ bool _onOrNearKind(Pos pos, List<ObjectDef> instances, List<RoomDef> rooms) =>
     instances.any(
       (o) =>
           o.pos == pos ||
-          (_manhattan(pos, o.pos) == 1 &&
+          (_manhattanDistance(pos, o.pos) == 1 &&
               roomOf(rooms, o.pos) == roomOf(rooms, pos)),
     );
 
@@ -2316,7 +2328,9 @@ ObjectDef? _nearWitness(
   List<RoomDef> rooms,
 ) => instances
     .where(
-      (o) => _manhattan(sp, o.pos) == 1 && roomOf(rooms, o.pos) == guestRoom,
+      (o) =>
+          _manhattanDistance(sp, o.pos) == 1 &&
+          roomOf(rooms, o.pos) == guestRoom,
     )
     .firstOrNull;
 
@@ -2413,7 +2427,7 @@ List<Clue>? _minimizeToChain(
   List<String> ids,
   Pos victimPos,
   List<ObjectDef> objects,
-  DeduceTier tier,
+  DeductionTier tier,
 ) {
   // Plain greedy: add pool clues one by one until the set chain-solves; the
   // pruning pass afterwards removes redundancy. (The capped count cannot be
@@ -2470,7 +2484,7 @@ List<Clue> _prune(
   List<String> ids,
   Pos victimPos,
   List<ObjectDef> objects,
-  DeduceTier tier,
+  DeductionTier tier,
 ) {
   var kept = [...picked];
   var i = 0;

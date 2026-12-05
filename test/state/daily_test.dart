@@ -36,7 +36,7 @@ void main() {
       expect(cached!.date, '2026-11-19');
       // The whole case is stored — seed, difficulty and board data ride
       // along, so Statistics and board rendering are unchanged (issue 136).
-      expect(cached.caseData.toJson(), state.caseData.toJson());
+      expect(cached.murderCase.toJson(), state.murderCase.toJson());
     },
   );
 
@@ -48,11 +48,11 @@ void main() {
     final notifier = container.read(gameControllerProvider.notifier);
 
     notifier.startDaily('2026-11-19');
-    final first = container.read(gameControllerProvider)!.caseData;
+    final first = container.read(gameControllerProvider)!.murderCase;
     await Future<void>.delayed(Duration.zero);
     notifier.quit();
     notifier.startDaily('2026-11-19');
-    final second = container.read(gameControllerProvider)!.caseData;
+    final second = container.read(gameControllerProvider)!.murderCase;
     expect(second.toJson(), equals(first.toJson()));
   });
 
@@ -65,7 +65,7 @@ void main() {
       // A classic daily already stored for today.
       final classic = generateCase(difficulty: Difficulty.easy, seed: 11);
       await repo.saveDailyCase(
-        DailyCaseCache(date: '2026-11-19', caseData: classic),
+        DailyCaseCache(date: '2026-11-19', murderCase: classic),
       );
       await repo.saveSettings(const Settings(itemSet: ItemSetSetting.cozy));
       final container = ProviderContainer(overrides: seededOverrides(prefs));
@@ -74,8 +74,8 @@ void main() {
 
       notifier.startDaily('2026-11-19');
       final state = container.read(gameControllerProvider)!;
-      expect(state.caseData.itemSet, ItemSetSetting.cozy);
-      expect(state.caseData, isNot(equals(classic)));
+      expect(state.murderCase.itemSet, ItemSetSetting.cozy);
+      expect(state.murderCase, isNot(equals(classic)));
       await Future<void>.delayed(Duration.zero);
       expect(
         repo.loadDailyCase(),
@@ -83,7 +83,7 @@ void main() {
         reason: 'classic tag no longer loads',
       );
       expect(
-        repo.loadDailyCase(itemSet: ItemSetSetting.cozy)!.caseData.itemSet,
+        repo.loadDailyCase(itemSet: ItemSetSetting.cozy)!.murderCase.itemSet,
         ItemSetSetting.cozy,
       );
     },
@@ -98,22 +98,22 @@ void main() {
     final notifier = container.read(gameControllerProvider.notifier);
 
     notifier.startDaily('2026-11-18');
-    final oldCase = container.read(gameControllerProvider)!.caseData;
+    final oldCase = container.read(gameControllerProvider)!.murderCase;
     await Future<void>.delayed(Duration.zero);
     notifier.quit();
 
     notifier.startDaily('2026-11-19');
-    final newCase = container.read(gameControllerProvider)!.caseData;
+    final newCase = container.read(gameControllerProvider)!.murderCase;
     expect(newCase.toJson(), isNot(oldCase.toJson()));
     await Future<void>.delayed(Duration.zero);
     expect(repo.loadDailyCase()!.date, '2026-11-19');
-    expect(repo.loadDailyCase()!.caseData.toJson(), newCase.toJson());
+    expect(repo.loadDailyCase()!.murderCase.toJson(), newCase.toJson());
 
     // The new day's pair is now the cached one: replaying it reuses it.
     notifier.quit();
     notifier.startDaily('2026-11-19');
     expect(
-      container.read(gameControllerProvider)!.caseData.toJson(),
+      container.read(gameControllerProvider)!.murderCase.toJson(),
       newCase.toJson(),
     );
   });
@@ -127,14 +127,14 @@ void main() {
     final notifier = container.read(gameControllerProvider.notifier);
 
     notifier.startDaily('2026-11-20');
-    final forwardCase = container.read(gameControllerProvider)!.caseData;
+    final forwardCase = container.read(gameControllerProvider)!.murderCase;
     await Future<void>.delayed(Duration.zero);
     notifier.quit();
 
     // Clock moved backward: the stored pair is for another date, so the
     // start regenerates instead of reusing it.
     notifier.startDaily('2026-11-19');
-    final backwardCase = container.read(gameControllerProvider)!.caseData;
+    final backwardCase = container.read(gameControllerProvider)!.murderCase;
     expect(backwardCase.toJson(), isNot(forwardCase.toJson()));
     await Future<void>.delayed(Duration.zero);
     expect(repo.loadDailyCase()!.date, '2026-11-19');
@@ -142,7 +142,7 @@ void main() {
 
     // Clock moved forward again: re-keyed once more, no stale reuse.
     notifier.startDaily('2026-11-21');
-    final nextCase = container.read(gameControllerProvider)!.caseData;
+    final nextCase = container.read(gameControllerProvider)!.murderCase;
     expect(nextCase.toJson(), isNot(backwardCase.toJson()));
     await Future<void>.delayed(Duration.zero);
     expect(repo.loadDailyCase()!.date, '2026-11-21');
@@ -172,17 +172,17 @@ void main() {
     );
 
     // Solve the case: place everyone, accuse the murderer.
-    for (final entry in state.caseData.solution.entries) {
+    for (final entry in state.murderCase.solution.entries) {
       notifier.selectSuspect(entry.key);
       notifier.tapCell(entry.value);
     }
-    expect(notifier.accuse(state.caseData.murdererId), isTrue);
+    expect(notifier.accuse(state.murderCase.murdererId), isTrue);
     final won = container.read(gameControllerProvider)!;
 
     await container
         .read(statsControllerProvider.notifier)
         .recordWin(
-          difficulty: won.caseData.difficulty,
+          difficulty: won.murderCase.difficulty,
           time: won.elapsed,
           mistakes: won.wrongAccusations,
           isDaily: won.isDaily,

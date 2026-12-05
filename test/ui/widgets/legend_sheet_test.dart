@@ -9,9 +9,9 @@ import 'package:murdoku/l10n/generated/app_localizations.dart';
 import 'package:murdoku/ui/widgets/item_sprite.dart';
 import 'package:murdoku/ui/widgets/legend_sheet.dart';
 
-final CaseData fixture = generateCase(difficulty: Difficulty.easy, seed: 3);
+final MurderCase fixture = generateCase(difficulty: Difficulty.easy, seed: 3);
 
-Widget wrap([CaseData? caseData]) => MaterialApp(
+Widget wrap([MurderCase? murderCase]) => MaterialApp(
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   home: Scaffold(
@@ -21,7 +21,7 @@ Widget wrap([CaseData? caseData]) => MaterialApp(
           icon: const Icon(Icons.menu_book),
           // The sheet is a root-navigator route: it self-scopes from the
           // case's own set (issue 137).
-          onPressed: () => showLegendSheet(context, caseData ?? fixture),
+          onPressed: () => showLegendSheet(context, murderCase ?? fixture),
         ),
       ),
     ),
@@ -275,7 +275,10 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: Center(
-            child: SizedBox(width: 560, child: LegendSheet(caseData: fixture)),
+            child: SizedBox(
+              width: 560,
+              child: LegendSheet(murderCase: fixture),
+            ),
           ),
         ),
       ),

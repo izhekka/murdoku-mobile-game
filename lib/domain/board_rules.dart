@@ -1,14 +1,19 @@
 import 'package:murdoku/domain/models.dart';
 
 /// Which board interaction is active.
-enum Tool { place, markX, notes }
+enum BoardTool { place, markX, notes }
 
 /// True when [pos] can host [suspectId] right now: the cell must be free of
 /// other guests and must not be the victim's cell.
-bool canPlace(CaseData c, Map<String, Pos> placed, String suspectId, Pos pos) {
-  if (pos == c.victimPos) return false;
+bool canPlace(
+  MurderCase murderCase,
+  Map<String, Pos> placed,
+  String suspectId,
+  Pos pos,
+) {
+  if (pos == murderCase.victimPos) return false;
   if (_occupiedByOther(placed, suspectId, pos)) return false;
-  if (_blockedByObject(c.objects, pos)) return false;
+  if (_blockedByObject(murderCase.objects, pos)) return false;
   return true;
 }
 
@@ -29,10 +34,10 @@ bool _blockedByObject(List<ObjectDef> objects, Pos pos) {
 }
 
 /// True when every guest is placed and every placement is exact.
-bool boardSolved(CaseData c, Map<String, Pos> placed) {
-  if (placed.length != c.suspects.length) return false;
+bool boardSolved(MurderCase murderCase, Map<String, Pos> placed) {
+  if (placed.length != murderCase.suspects.length) return false;
   for (final entry in placed.entries) {
-    if (c.solution[entry.key] != entry.value) return false;
+    if (murderCase.solution[entry.key] != entry.value) return false;
   }
   return true;
 }

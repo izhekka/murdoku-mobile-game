@@ -3,8 +3,8 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:murdoku/domain/deducer.dart' show deductionChainOrder;
-import 'package:murdoku/domain/game_logic.dart' show Tool, canPlace;
+import 'package:murdoku/domain/board_rules.dart' show BoardTool, canPlace;
+import 'package:murdoku/domain/deduction_engine.dart' show deductionChainOrder;
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/state/case_pool.dart';
@@ -17,7 +17,7 @@ enum GamePhase { playing, won, revealed }
 
 class GameState {
   const GameState({
-    required this.caseData,
+    required this.murderCase,
     required this.phase,
     required this.placed,
     required this.xMarks,
@@ -33,13 +33,13 @@ class GameState {
     required this.eliminatedSuspects,
   });
 
-  final CaseData caseData;
+  final MurderCase murderCase;
   final GamePhase phase;
   final Map<String, Pos> placed;
   final Set<Pos> xMarks;
   final Set<String> lockedSuspects; // Hint A placements cannot be moved
   final String? selectedSuspectId;
-  final Tool tool;
+  final BoardTool tool;
   final Map<String, Set<Pos>> notes; // Notes mode: guest id -> marked cells
   final Duration elapsed;
   final int hintsUsed;
@@ -51,10 +51,10 @@ class GameState {
   GameState copyWith({
     GamePhase? phase,
     String? selectedSuspectId,
-    Tool? tool,
+    BoardTool? tool,
     Duration? elapsed,
   }) => GameState(
-    caseData: caseData,
+    murderCase: murderCase,
     phase: phase ?? this.phase,
     placed: placed,
     xMarks: xMarks,
@@ -74,7 +74,7 @@ class GameState {
   /// argument as "keep the old value" (issue 44), so reaching a null
   /// selection goes through [clearSelection].
   GameState clearSelection() => GameState(
-    caseData: caseData,
+    murderCase: murderCase,
     phase: phase,
     placed: placed,
     xMarks: xMarks,
@@ -93,14 +93,14 @@ class GameState {
 
 /// Drives one active case. Null state means no active game (home screen).
 class GameNotifier extends Notifier<GameState?> {
-  late CaseData _case;
+  late MurderCase _case;
   Map<String, Pos> _placed = {};
   Set<Pos> _xMarks = {};
   Set<String> _locked = {};
   Set<String> _eliminated = {};
   Map<String, Set<Pos>> _notes = {};
   Duration _elapsed = Duration.zero;
-  Tool _tool = Tool.place;
+  BoardTool _tool = BoardTool.place;
   int _hintsUsed = 0;
   int _wrongAccusations = 0;
   bool _isDaily = false;
@@ -174,7 +174,7 @@ class GameNotifier extends Notifier<GameState?> {
   /// other date is replaced by a fresh generation, so each date gets its
   /// own case and at most the current day's pair remains. Recovery
   /// ([generateCaseWithRecovery]) absorbs the rare exhausted random seed
-  /// (issue 45); the seed rides on the stored case ([CaseData.seed]).
+  /// (issue 45); the seed rides on the stored case ([MurderCase.seed]).
   void startDaily(
     String utcDate, {
     Difficulty difficulty = Difficulty.standard,
@@ -183,7 +183,7 @@ class GameNotifier extends Notifier<GameState?> {
     final itemSet = ref.read(settingsControllerProvider).itemSet;
     final cached = repo.loadDailyCase(itemSet: itemSet);
     if (cached != null && cached.date == utcDate) {
-      _start(cached.caseData, isDaily: true, dailyDate: utcDate);
+      _start(cached.murderCase, isDaily: true, dailyDate: utcDate);
       return;
     }
     _start(
@@ -198,13 +198,17 @@ class GameNotifier extends Notifier<GameState?> {
     // Storing the new pair replaces any other day's entry (the prune).
     unawaited(
       repo.saveDailyCase(
-        DailyCaseCache(date: utcDate, caseData: _case),
+        DailyCaseCache(date: utcDate, murderCase: _case),
         itemSet: itemSet,
       ),
     );
   }
 
-  void _start(CaseData c, {required bool isDaily, required String dailyDate}) {
+  void _start(
+    MurderCase c, {
+    required bool isDaily,
+    required String dailyDate,
+  }) {
     _archiveReplacedGame();
     _case = c;
     _placed = {};
@@ -213,7 +217,7 @@ class GameNotifier extends Notifier<GameState?> {
     _eliminated = {};
     _notes = {};
     _elapsed = Duration.zero;
-    _tool = Tool.place;
+    _tool = BoardTool.place;
     _hintsUsed = 0;
     _wrongAccusations = 0;
     _isDaily = isDaily;
@@ -224,7 +228,7 @@ class GameNotifier extends Notifier<GameState?> {
 
   GameState _compose({required GamePhase phase, String? selectedSuspectId}) =>
       GameState(
-        caseData: _case,
+        murderCase: _case,
         phase: phase,
         placed: Map.of(_placed),
         xMarks: Set.of(_xMarks),
@@ -241,7 +245,7 @@ class GameNotifier extends Notifier<GameState?> {
       );
 
   void resume(SavedGame g) {
-    _case = g.caseData;
+    _case = g.murderCase;
     _placed = Map.of(g.board.placed);
     _xMarks = Set.of(g.board.xMarks);
     _locked = {}; // hints are not persisted as locked; board positions are
@@ -261,7 +265,7 @@ class GameNotifier extends Notifier<GameState?> {
     state = id == null ? s.clearSelection() : s.copyWith(selectedSuspectId: id);
   }
 
-  void setTool(Tool tool) {
+  void setTool(BoardTool tool) {
     final s = _state;
     if (s == null || s.phase != GamePhase.playing) return;
     _tool = tool;
@@ -276,9 +280,9 @@ class GameNotifier extends Notifier<GameState?> {
 
   /// Dispatches one board tap per active tool (issue 35 decomposition).
   void _tapWithTool(GameState s, Pos p) => switch (s.tool) {
-    Tool.place => _tapPlace(s, p),
-    Tool.markX => _toggleX(s, p),
-    Tool.notes => _toggleNote(s, p),
+    BoardTool.place => _tapPlace(s, p),
+    BoardTool.markX => _toggleX(s, p),
+    BoardTool.notes => _toggleNote(s, p),
   };
 
   void _tapPlace(GameState s, Pos p) {
@@ -488,7 +492,7 @@ class GameNotifier extends Notifier<GameState?> {
   /// The notifier's current game as a [SavedGame] payload (the fields the
   /// winning/revealed compose leaves in place are the archived board).
   SavedGame _saveOf() => SavedGame(
-    caseData: _case,
+    murderCase: _case,
     isDaily: _isDaily,
     dailyDate: _dailyDate,
     board: BoardSnapshot(
@@ -509,7 +513,7 @@ class GameNotifier extends Notifier<GameState?> {
     ref
         .read(historyControllerProvider.notifier)
         .record(
-          difficulty: game.caseData.difficulty,
+          difficulty: game.murderCase.difficulty,
           finished: finished,
           game: game,
         );

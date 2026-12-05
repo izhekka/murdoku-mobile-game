@@ -225,7 +225,7 @@ void main() {
     // Re-measured 2026-12-01 for issue #119 (ADR 0015, generator tag 9):
     // every pin stopped shipping; the sweep re-derived standard/15, /23
     // and hard/14.
-    // Re-measured 2026-12-01 for issue #120 (deducer clash fix): standard/23
+    // Re-measured 2026-12-01 for issue #120 (engine clash fix): standard/23
     // stopped shipping; the sweep (standard 1..200, hard 1..100) re-derived
     // it to standard/46.
     // Re-measured 2026-12-02 for issue #121 (tag 10): the sweep re-derived

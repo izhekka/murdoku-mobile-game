@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/clue_eval.dart';
-import 'package:murdoku/domain/deducer.dart';
+import 'package:murdoku/domain/clue_evaluation.dart';
+import 'package:murdoku/domain/deduction_engine.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
@@ -11,7 +11,7 @@ import 'package:murdoku/domain/solver.dart';
 void main() {
   Pos p(int row, int col) => (row: row, col: col);
 
-  final cases = <CaseData>[];
+  final cases = <MurderCase>[];
   setUpAll(() {
     for (final d in Difficulty.values) {
       for (var seed = 1; seed <= 50; seed++) {
@@ -104,7 +104,7 @@ void main() {
     }
   });
 
-  test('evaluator, solver and deducer agree on every generated case', () {
+  test('evaluator, solver and engine agree on every generated case', () {
     for (final c in cases) {
       final ids = [for (final s in c.suspects) s.id];
       for (final clue in c.clues) {
@@ -133,14 +133,14 @@ void main() {
         1,
         reason: '${c.difficulty} ${c.seed} unique',
       );
-      final trace = Deducer(
+      final trace = DeductionEngine(
         gridSize: c.gridSize,
         rooms: c.rooms,
         clues: c.clues,
         suspectIds: ids,
         victimPos: c.victimPos,
         objects: c.objects,
-        tier: deduceTierFor(c.difficulty),
+        tier: deductionTierFor(c.difficulty),
       ).solve();
       expect(trace, isNotNull, reason: '${c.difficulty} ${c.seed} chain');
       for (final step in trace!) {

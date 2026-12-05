@@ -15,7 +15,7 @@ void main() {
     test('$d seeds 0..150 ship corner and alone cards, all unique', () {
       final seen = <String>{};
       for (var seed = 0; seed <= 150; seed++) {
-        final CaseData c;
+        final MurderCase c;
         try {
           c = generateCase(difficulty: d, seed: seed);
         } on StateError {

@@ -10,17 +10,17 @@ import 'package:murdoku/ui/widgets/avatar.dart';
 class AccuseSheet extends StatelessWidget {
   const AccuseSheet({
     super.key,
-    required this.caseData,
+    required this.murderCase,
     required this.eliminatedSuspects,
   });
 
-  final CaseData caseData;
+  final MurderCase murderCase;
   final Set<String> eliminatedSuspects;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final names = NameForms.forLocale(l10n.localeName, caseData);
+    final names = NameForms.forLocale(l10n.localeName, murderCase);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -38,7 +38,7 @@ class AccuseSheet extends StatelessWidget {
               child: ListView(
                 shrinkWrap: true,
                 children: [
-                  for (var i = 0; i < caseData.suspects.length; i++)
+                  for (var i = 0; i < murderCase.suspects.length; i++)
                     _accuseTile(context, i, names),
                 ],
               ),
@@ -51,7 +51,7 @@ class AccuseSheet extends StatelessWidget {
 
   Widget _accuseTile(BuildContext context, int index, NameForms names) {
     final l10n = AppLocalizations.of(context)!;
-    final suspect = caseData.suspects[index];
+    final suspect = murderCase.suspects[index];
     final eliminated = eliminatedSuspects.contains(suspect.id);
     return ListTile(
       enabled: !eliminated,

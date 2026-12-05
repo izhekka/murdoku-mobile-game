@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/game_logic.dart';
+import 'package:murdoku/domain/board_rules.dart';
 import 'package:murdoku/domain/models.dart';
 
 Pos p(int row, int col) => (row: row, col: col);
 
-final CaseData caseData = CaseData(
+final MurderCase murderCase = MurderCase(
   seed: 1,
   difficulty: Difficulty.easy,
   rooms: [
@@ -54,14 +54,14 @@ final CaseData caseData = CaseData(
 void main() {
   test('canPlace rejects occupied and victim cells, accepts free cells', () {
     final placed = {'s0': p(0, 0)};
-    expect(canPlace(caseData, placed, 's1', p(1, 4)), isTrue);
+    expect(canPlace(murderCase, placed, 's1', p(1, 4)), isTrue);
     expect(
-      canPlace(caseData, placed, 's1', p(0, 0)),
+      canPlace(murderCase, placed, 's1', p(0, 0)),
       isFalse,
       reason: 'occupied',
     );
     expect(
-      canPlace(caseData, placed, 's1', p(2, 2)),
+      canPlace(murderCase, placed, 's1', p(2, 2)),
       isFalse,
       reason: 'victim cell',
     );
@@ -70,24 +70,24 @@ void main() {
   test('canPlace rejects blocking furniture, allows occupiable', () {
     final placed = {'s0': p(0, 0)};
     expect(
-      canPlace(caseData, placed, 's1', p(1, 1)),
+      canPlace(murderCase, placed, 's1', p(1, 1)),
       isFalse,
       reason: 'table blocks the cell',
     );
     expect(
-      canPlace(caseData, placed, 's1', p(0, 1)),
+      canPlace(murderCase, placed, 's1', p(0, 1)),
       isTrue,
       reason: 'chair can be occupied',
     );
   });
 
   test('boardSolved is strict', () {
-    final all = Map.of(caseData.solution);
-    expect(boardSolved(caseData, all), isTrue);
+    final all = Map.of(murderCase.solution);
+    expect(boardSolved(murderCase, all), isTrue);
     final partial = {'s0': p(0, 0)};
-    expect(boardSolved(caseData, partial), isFalse);
-    final wrong = Map.of(caseData.solution)..['s2'] = p(2, 0);
-    expect(boardSolved(caseData, wrong), isFalse);
-    expect(boardSolved(caseData, {}), isFalse);
+    expect(boardSolved(murderCase, partial), isFalse);
+    final wrong = Map.of(murderCase.solution)..['s2'] = p(2, 0);
+    expect(boardSolved(murderCase, wrong), isFalse);
+    expect(boardSolved(murderCase, {}), isFalse);
   });
 }

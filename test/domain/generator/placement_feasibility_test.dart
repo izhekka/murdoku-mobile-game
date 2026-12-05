@@ -14,7 +14,7 @@ String _roomOf(List<RoomDef> rooms, Pos cell) =>
     rooms.firstWhere((r) => r.contains(cell)).id;
 
 /// The exhaustive reference for [placementFeasible]: every way to give each
-/// row a column of its own — exactly the tree `_RandomPlacement` walks —
+/// row a column of its own — exactly the tree `_RandomizedPlacement` walks —
 /// true when some way puts exactly one guest in the victim's room.
 bool _exhaustive(int g, List<RoomDef> rooms, String victimRoomId) {
   final cols = List<int>.filled(g, -1);

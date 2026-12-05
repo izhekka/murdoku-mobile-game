@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/deducer.dart';
+import 'package:murdoku/domain/deduction_engine.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
 
@@ -33,35 +33,37 @@ void main() {
     p(2, 1),
   };
 
-  Deducer deducer(List<Clue> clues, {List<ObjectDef> objects = const []}) =>
-      Deducer(
-        gridSize: 3,
-        rooms: rooms,
-        clues: clues,
-        suspectIds: const ['s0', 's1', 's2'],
-        victimPos: p(2, 2),
-        objects: objects,
-        tier: DeduceTier.probes,
-      );
+  DeductionEngine engine(
+    List<Clue> clues, {
+    List<ObjectDef> objects = const [],
+  }) => DeductionEngine(
+    gridSize: 3,
+    rooms: rooms,
+    clues: clues,
+    suspectIds: const ['s0', 's1', 's2'],
+    victimPos: p(2, 2),
+    objects: objects,
+    tier: DeductionTier.probes,
+  );
 
   Set<Pos> surviving(Map<String, Set<Pos>> f, String id) => f[id]!;
 
   group('unary clue filters (victim/room/object anchored)', () {
     test('InRoom positive keeps the room cells', () {
-      final f = deducer([InRoom(suspectId: 's0', roomId: 'r1', negated: false)])
+      final f = engine([InRoom(suspectId: 's0', roomId: 'r1', negated: false)])
           .filter();
       expect(surviving(f, 's0'), {p(0, 2), p(1, 1), p(1, 2)});
     });
 
     test('InRoom negated removes the room cells', () {
-      final f = deducer([InRoom(suspectId: 's0', roomId: 'r1', negated: true)])
+      final f = engine([InRoom(suspectId: 's0', roomId: 'r1', negated: true)])
           .filter();
       expect(surviving(f, 's0'), all8.difference({p(0, 2), p(1, 1), p(1, 2)}));
     });
 
     test('BesideObject positive keeps the item-room cells (ADR 0004)', () {
       final obj = ObjectDef(id: 'o0', kind: ObjectKind.table, pos: p(1, 0));
-      final f = deducer(
+      final f = engine(
         [BesideObject(suspectId: 's0', objectId: 'o0', negated: false)],
         objects: [obj],
       ).filter();
@@ -71,7 +73,7 @@ void main() {
 
     test('BesideObject negated removes the item-room cells', () {
       final obj = ObjectDef(id: 'o0', kind: ObjectKind.table, pos: p(1, 0));
-      final f = deducer(
+      final f = engine(
         [BesideObject(suspectId: 's0', objectId: 'o0', negated: true)],
         objects: [obj],
       ).filter();
@@ -81,7 +83,7 @@ void main() {
     test(
       'SameRow(victim) positive keeps the victim row minus the victim cell',
       () {
-        final f = deducer([
+        final f = engine([
           SameRow(suspectId: 's0', targetId: victimId, negated: false),
         ]).filter();
         expect(surviving(f, 's0'), {p(2, 0), p(2, 1)});
@@ -89,7 +91,7 @@ void main() {
     );
 
     test('SameRow(victim) negated removes the victim row', () {
-      final f = deducer([
+      final f = engine([
         SameRow(suspectId: 's0', targetId: victimId, negated: true),
       ]).filter();
       expect(surviving(f, 's0'), {
@@ -105,7 +107,7 @@ void main() {
     test(
       'SameCol(victim) positive keeps the victim column minus the victim',
       () {
-        final f = deducer([
+        final f = engine([
           SameCol(suspectId: 's0', targetId: victimId, negated: false),
         ]).filter();
         expect(surviving(f, 's0'), {p(0, 2), p(1, 2)});
@@ -113,7 +115,7 @@ void main() {
     );
 
     test('SameCol(victim) negated removes the victim column', () {
-      final f = deducer([
+      final f = engine([
         SameCol(suspectId: 's0', targetId: victimId, negated: true),
       ]).filter();
       expect(surviving(f, 's0'), {
@@ -127,7 +129,7 @@ void main() {
     });
 
     test('Direction north(victim) positive keeps the rows above', () {
-      final f = deducer([
+      final f = engine([
         DirectionClue(
           suspectId: 's0',
           targetId: victimId,
@@ -146,7 +148,7 @@ void main() {
     });
 
     test('Direction north(victim) negated keeps row ≥ victim row', () {
-      final f = deducer([
+      final f = engine([
         DirectionClue(
           suspectId: 's0',
           targetId: victimId,
@@ -158,14 +160,14 @@ void main() {
     });
 
     test('Beside(victim) positive keeps Manhattan-1 neighbors', () {
-      final f = deducer([
+      final f = engine([
         Beside(suspectId: 's0', targetId: victimId, negated: false),
       ]).filter();
       expect(surviving(f, 's0'), {p(1, 2), p(2, 1)});
     });
 
     test('Beside(victim) negated removes the Manhattan-1 neighbors', () {
-      final f = deducer([
+      final f = engine([
         Beside(suspectId: 's0', targetId: victimId, negated: true),
       ]).filter();
       expect(surviving(f, 's0'), {
@@ -192,7 +194,7 @@ void main() {
     ];
 
     test('SameRow positive intersects both guests into the shared row', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         SameRow(suspectId: 's0', targetId: 's1', negated: false),
       ]).filter();
@@ -201,7 +203,7 @@ void main() {
     });
 
     test('SameRow negated removes a single-row target row', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         SameRow(suspectId: 's0', targetId: 's1', negated: true),
       ]).filter();
@@ -220,7 +222,7 @@ void main() {
     test('SameRow negated is a no-op when the target spans several rows', () {
       // s1 restricted to r1 (rows 0 and 1): no single row to subtract, so
       // arc-consistent filtering removes nothing anywhere.
-      final f = deducer([
+      final f = engine([
         InRoom(suspectId: 's1', roomId: 'r1', negated: false),
         SameRow(suspectId: 's0', targetId: 's1', negated: true),
       ]).filter();
@@ -229,7 +231,7 @@ void main() {
     });
 
     test('SameCol positive intersects both guests into the shared column', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         SameCol(suspectId: 's0', targetId: 's1', negated: false),
       ]).filter();
@@ -238,7 +240,7 @@ void main() {
     });
 
     test('SameCol negated removes a single-column target column', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         SameCol(suspectId: 's0', targetId: 's1', negated: true),
       ]).filter();
@@ -249,7 +251,7 @@ void main() {
     test(
       'Direction north positive keeps rows strictly above the target span',
       () {
-        final f = deducer([
+        final f = engine([
           ...pinS1To21(),
           DirectionClue(
             suspectId: 's0',
@@ -271,7 +273,7 @@ void main() {
     );
 
     test('Direction north negated keeps rows at or below the target', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         DirectionClue(
           suspectId: 's0',
@@ -285,7 +287,7 @@ void main() {
     });
 
     test('Direction west positive keeps columns left of the target', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         DirectionClue(
           suspectId: 's0',
@@ -299,7 +301,7 @@ void main() {
     });
 
     test('Direction west negated keeps columns at or right of the target', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         DirectionClue(
           suspectId: 's0',
@@ -313,7 +315,7 @@ void main() {
     });
 
     test('Direction east positive keeps columns right of the target', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         DirectionClue(
           suspectId: 's0',
@@ -327,7 +329,7 @@ void main() {
     });
 
     test('Direction east negated keeps columns at or left of the target', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         DirectionClue(
           suspectId: 's0',
@@ -352,7 +354,7 @@ void main() {
       () {
         // s1 spans rows {0,1} in column 2; s0 must sit strictly above row 1,
         // which in turn drops s1's row-0 support.
-        final f = deducer([
+        final f = engine([
           SameCol(suspectId: 's1', targetId: victimId, negated: false),
           InRoom(suspectId: 's1', roomId: 'r1', negated: false),
           DirectionClue(
@@ -368,7 +370,7 @@ void main() {
     );
 
     test('Beside positive keeps only cells adjacent to the pinned target', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         Beside(suspectId: 's0', targetId: 's1', negated: false),
       ]).filter();
@@ -379,7 +381,7 @@ void main() {
     test(
       'Beside negated removes only cells adjacent to every target candidate',
       () {
-        final f = deducer([
+        final f = engine([
           ...pinS1To21(),
           Beside(suspectId: 's0', targetId: 's1', negated: true),
         ]).filter();
@@ -399,7 +401,7 @@ void main() {
 
     test('Direction south positive over a pinned target kills the case', () {
       // s0 must sit strictly below row 2 — nothing left.
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         DirectionClue(
           suspectId: 's0',
@@ -413,7 +415,7 @@ void main() {
     });
 
     test('Direction south negated is a no-op over the bottom target', () {
-      final f = deducer([
+      final f = engine([
         ...pinS1To21(),
         DirectionClue(
           suspectId: 's0',
@@ -429,7 +431,7 @@ void main() {
     test('SameRow negated also removes the suspect-side single row', () {
       // s0 pinned to (2,1) on the SUSPECT side: the negated SameRow(s1, s0)
       // removes row 2 from s1 — the symmetric half of the negated rule.
-      final f = deducer([
+      final f = engine([
         DirectionClue(
           suspectId: 's0',
           targetId: victimId,
@@ -453,7 +455,7 @@ void main() {
     test('a relational clue on an emptied mask is a no-op (guard path)', () {
       // Contradictory room pins empty s0 mid-pass; the following direction
       // clue then runs against an empty mask and must not crash.
-      final f = deducer([
+      final f = engine([
         const InRoom(suspectId: 's0', roomId: 'r0', negated: false),
         const InRoom(suspectId: 's0', roomId: 'r1', negated: false),
         const DirectionClue(
@@ -470,18 +472,18 @@ void main() {
 
   group('unary victim strips from the top-left victim', () {
     // Victim at (0,0): south/east strips are the populated halves here.
-    Deducer deducerTopLeft(List<Clue> clues) => Deducer(
+    DeductionEngine engineTopLeft(List<Clue> clues) => DeductionEngine(
       gridSize: 3,
       rooms: rooms,
       clues: clues,
       suspectIds: const ['s0', 's1', 's2'],
       victimPos: p(0, 0),
       objects: const [],
-      tier: DeduceTier.probes,
+      tier: DeductionTier.probes,
     );
 
     test('Direction south(victim) positive keeps the rows below', () {
-      final f = deducerTopLeft([
+      final f = engineTopLeft([
         DirectionClue(
           suspectId: 's0',
           targetId: victimId,
@@ -500,7 +502,7 @@ void main() {
     });
 
     test('Direction south(victim) negated keeps the victim row', () {
-      final f = deducerTopLeft([
+      final f = engineTopLeft([
         DirectionClue(
           suspectId: 's0',
           targetId: victimId,
@@ -512,7 +514,7 @@ void main() {
     });
 
     test('Direction east(victim) positive keeps the columns right', () {
-      final f = deducerTopLeft([
+      final f = engineTopLeft([
         DirectionClue(
           suspectId: 's0',
           targetId: victimId,
@@ -531,7 +533,7 @@ void main() {
     });
 
     test('Direction east(victim) negated keeps the victim column', () {
-      final f = deducerTopLeft([
+      final f = engineTopLeft([
         DirectionClue(
           suspectId: 's0',
           targetId: victimId,
@@ -561,31 +563,30 @@ void main() {
     }..remove(p9(0, 0));
     final row7 = {for (var col = 0; col < 9; col++) p9(7, col)};
 
-    Deducer deducer9(List<Clue> clues) => Deducer(
+    DeductionEngine engine9(List<Clue> clues) => DeductionEngine(
       gridSize: 9,
       rooms: rooms9,
       clues: clues,
       suspectIds: [for (var i = 0; i < 9; i++) 's$i'],
       victimPos: p9(0, 0),
       objects: const [],
-      tier: DeduceTier.probes,
+      tier: DeductionTier.probes,
     );
 
     test('InRoom into row 7 keeps only high-word cells', () {
-      final f = deducer9([
-        InRoom(suspectId: 's1', roomId: 'r7', negated: false),
-      ]).filter();
+      final f = engine9([InRoom(suspectId: 's1', roomId: 'r7', negated: false)])
+          .filter();
       expect(surviving(f, 's1'), row7);
     });
 
     test('InRoom negated out of row 7 clears high-word cells', () {
-      final f = deducer9([InRoom(suspectId: 's2', roomId: 'r7', negated: true)])
+      final f = engine9([InRoom(suspectId: 's2', roomId: 'r7', negated: true)])
           .filter();
       expect(surviving(f, 's2'), allButVictim.difference(row7));
     });
 
     test('Direction south of the top-left victim spans both words', () {
-      final f = deducer9([
+      final f = engine9([
         DirectionClue(
           suspectId: 's3',
           targetId: victimId,
@@ -599,9 +600,9 @@ void main() {
 
   group('tier selection', () {
     test('easy maps to tier 1 (singles), standard/hard to tier 3 (probes)', () {
-      expect(deduceTierFor(Difficulty.easy), DeduceTier.singles);
-      expect(deduceTierFor(Difficulty.standard), DeduceTier.probes);
-      expect(deduceTierFor(Difficulty.hard), DeduceTier.probes);
+      expect(deductionTierFor(Difficulty.easy), DeductionTier.singles);
+      expect(deductionTierFor(Difficulty.standard), DeductionTier.probes);
+      expect(deductionTierFor(Difficulty.hard), DeductionTier.probes);
     });
   });
 
@@ -618,7 +619,7 @@ void main() {
           ),
           ObjectDef(id: 'oTable', kind: ObjectKind.table, pos: p(2, 1)),
         ];
-        final f = deducer(const [], objects: objects).filter();
+        final f = engine(const [], objects: objects).filter();
         expect(surviving(f, 's0'), all8.difference({p(2, 1)}));
       },
     );
@@ -629,7 +630,7 @@ void main() {
     // s2's room∩beside pin places it naked; the south direction then holds
     // s1 to row ≥ s0's span and column 0 / column 2 leave only s0 / s1
     // (hidden singles) — both placed as hidden singles.
-    final chain = deducer([
+    final chain = engine([
       const InRoom(suspectId: 's0', roomId: 'r0', negated: false),
       const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
       const InRoom(suspectId: 's2', roomId: 'r2', negated: false),
@@ -644,9 +645,21 @@ void main() {
 
     test('returns the ordered placement trace with the right rules', () {
       expect(chain.solve(), [
-        DeduceStep(guestId: 's2', cell: p(2, 1), rule: DeduceRule.nakedSingle),
-        DeduceStep(guestId: 's0', cell: p(0, 0), rule: DeduceRule.hiddenSingle),
-        DeduceStep(guestId: 's1', cell: p(1, 2), rule: DeduceRule.hiddenSingle),
+        DeductionStep(
+          guestId: 's2',
+          cell: p(2, 1),
+          rule: DeductionRule.nakedSingle,
+        ),
+        DeductionStep(
+          guestId: 's0',
+          cell: p(0, 0),
+          rule: DeductionRule.hiddenSingle,
+        ),
+        DeductionStep(
+          guestId: 's1',
+          cell: p(1, 2),
+          rule: DeductionRule.hiddenSingle,
+        ),
       ]);
     });
 
@@ -656,7 +669,7 @@ void main() {
         // Solution {s0:(2,1), s1:(0,0), s2:(1,2)}: s0 and s2 are room∩beside
         // pins (naked); s1's (0,0) falls out ONLY after both placements
         // structurally remove column 1 (kills (0,1)) and row 1 (kills (1,0)).
-        final structural = deducer([
+        final structural = engine([
           const InRoom(suspectId: 's0', roomId: 'r2', negated: false),
           const InRoom(suspectId: 's1', roomId: 'r0', negated: false),
           const InRoom(suspectId: 's2', roomId: 'r1', negated: false),
@@ -666,7 +679,7 @@ void main() {
         final trace = structural.solve();
         expect(
           [
-            for (final step in trace ?? <DeduceStep>[])
+            for (final step in trace ?? <DeductionStep>[])
               (step.guestId, step.cell),
           ],
           [('s0', p(2, 1)), ('s2', p(1, 2)), ('s1', p(0, 0))],
@@ -675,7 +688,7 @@ void main() {
     );
 
     test('a stalled case returns null (tier 1)', () {
-      final stalled = deducer([
+      final stalled = engine([
         const InRoom(suspectId: 's0', roomId: 'r0', negated: false),
       ]);
       expect(stalled.solve(), isNull);
@@ -730,7 +743,7 @@ void main() {
       ),
       const InRoom(suspectId: 's1', roomId: 'r1', negated: false),
     ];
-    Deducer fixture(DeduceTier tier) => Deducer(
+    DeductionEngine fixture(DeductionTier tier) => DeductionEngine(
       gridSize: 3,
       rooms: rooms,
       clues: clues,
@@ -741,19 +754,19 @@ void main() {
     );
 
     test('tier 1 stalls on the fixture', () {
-      expect(fixture(DeduceTier.singles).solve(), isNull);
+      expect(fixture(DeductionTier.singles).solve(), isNull);
     });
 
     test('tier 3 solves it, placements equal the brute-force solution', () {
-      final trace = fixture(DeduceTier.probes).solve();
+      final trace = fixture(DeductionTier.probes).solve();
       expect(trace, isNotNull);
       final placed = {for (final s in trace!) s.guestId: s.cell};
       expect(placed, {'s0': p(0, 0), 's1': p(1, 1), 's2': p(2, 2)});
     });
 
     test('solve() is deterministic (same input → same trace)', () {
-      final a = fixture(DeduceTier.probes).solve();
-      final b = fixture(DeduceTier.probes).solve();
+      final a = fixture(DeductionTier.probes).solve();
+      final b = fixture(DeductionTier.probes).solve();
       expect(a, b);
     });
 
@@ -773,7 +786,7 @@ void main() {
 
     test('an empty candidate mask kills the case (contradiction form 1)', () {
       // Two exclusive room pins empty s0 outright.
-      final dead = deducer([
+      final dead = engine([
         const InRoom(suspectId: 's0', roomId: 'r0', negated: false),
         const InRoom(suspectId: 's0', roomId: 'r1', negated: false),
       ]);
@@ -783,7 +796,7 @@ void main() {
     test('an unfilled room no guest can take kills the case (form 2)', () {
       // s0 and s1 are both pinned to r0, and row 2 pins s2 — room r1 is
       // left with no possible guest, which the dead-check must catch.
-      final dead = deducer([
+      final dead = engine([
         const InRoom(suspectId: 's0', roomId: 'r0', negated: false),
         const InRoom(suspectId: 's1', roomId: 'r0', negated: false),
       ]);
@@ -808,12 +821,12 @@ void main() {
     );
 
     test('OnObject keeps the union of instance cells; negated removes it', () {
-      final f = deducer(
+      final f = engine(
         [OnObject(suspectId: 's0', objectId: 'o0', negated: false)],
         objects: [chair0, chair1],
       ).filter();
       expect(surviving(f, 's0'), {p(0, 1), p(1, 2)});
-      final g = deducer(
+      final g = engine(
         [OnObject(suspectId: 's0', objectId: 'o0', negated: true)],
         objects: [chair0, chair1],
       ).filter();
@@ -826,12 +839,12 @@ void main() {
       // o0 (0,1) r0 contributes {(0,0)} — its other neighbours (0,2),(1,1)
       // are r1 (behind the wall). o1 (1,2) r1 contributes {(0,2),(1,1)} —
       // (2,2) is r2. The instance cells themselves are NOT near (issue 113).
-      final f = deducer(
+      final f = engine(
         [NearObject(suspectId: 's1', objectId: 'o0', negated: false)],
         objects: [chair0, chair1],
       ).filter();
       expect(surviving(f, 's1'), {p(0, 0), p(0, 2), p(1, 1)});
-      final g = deducer(
+      final g = engine(
         [NearObject(suspectId: 's1', objectId: 'o0', negated: true)],
         objects: [chair0, chair1],
       ).filter();
@@ -843,12 +856,12 @@ void main() {
       () {
         // Pre-113 this mask was the item cell plus ALL orthogonal neighbours;
         // now the wall neighbours and the item's own cell stay out.
-        final f = deducer(
+        final f = engine(
           [NearObject(suspectId: 's1', objectId: 'o0', negated: false)],
           objects: [chair0],
         ).filter();
         expect(surviving(f, 's1'), {p(0, 0)});
-        final g = deducer(
+        final g = engine(
           [NearObject(suspectId: 's1', objectId: 'o0', negated: true)],
           objects: [chair0],
         ).filter();
@@ -858,7 +871,7 @@ void main() {
 
     test('SoleNearObject keeps the near union for its guest and removes '
         '(near union ∪ instance cells) from every other guest', () {
-      final f = deducer(
+      final f = engine(
         [SoleNearObject(suspectId: 's0', objectId: 'o0', negated: false)],
         objects: [chair0, chair1],
       ).filter();
@@ -876,7 +889,7 @@ void main() {
 
     test('BesideObject keeps the union of instance room masks; negated '
         'removes it', () {
-      final f = deducer(
+      final f = engine(
         [BesideObject(suspectId: 's0', objectId: 'o0', negated: false)],
         objects: [chair0, chair1],
       ).filter();
@@ -885,7 +898,7 @@ void main() {
         p(0, 0), p(0, 1), p(1, 0), // r0
         p(0, 2), p(1, 1), p(1, 2), // r1
       });
-      final g = deducer(
+      final g = engine(
         [BesideObject(suspectId: 's0', objectId: 'o0', negated: true)],
         objects: [chair0, chair1],
       ).filter();
@@ -894,7 +907,7 @@ void main() {
 
     test('negated SoleNearObject throws ArgumentError (never ships)', () {
       expect(
-        () => deducer(
+        () => engine(
           [SoleNearObject(suspectId: 's0', objectId: 'o0', negated: true)],
           objects: [chair0],
         ).filter(),
@@ -915,11 +928,11 @@ void main() {
       RoomDef(id: 'r3', name: 'R3', cells: [p(2, 0), p(2, 1), p(2, 2)]),
     ];
 
-    Deducer newDeducer(
+    DeductionEngine newEngine(
       List<Clue> clues, {
       List<ObjectDef> objects = const [],
-      DeduceTier tier = DeduceTier.probes,
-    }) => Deducer(
+      DeductionTier tier = DeductionTier.probes,
+    }) => DeductionEngine(
       gridSize: 3,
       rooms: newRooms,
       clues: clues,
@@ -941,11 +954,15 @@ void main() {
       final objects = [
         ObjectDef(id: 'o0', kind: ObjectKind.piano, pos: p(2, 2)),
       ];
-      final trace = newDeducer(clues, objects: objects).solve();
+      final trace = newEngine(clues, objects: objects).solve();
       expect(trace, isNotNull);
       expect(
         trace!.first,
-        DeduceStep(guestId: 's2', cell: p(2, 1), rule: DeduceRule.hiddenSingle),
+        DeductionStep(
+          guestId: 's2',
+          cell: p(2, 1),
+          rule: DeductionRule.hiddenSingle,
+        ),
         reason: 'the victim-room pseudo-house places the murderer first',
       );
     });
@@ -968,7 +985,7 @@ void main() {
           occupiable: true,
         ),
       ];
-      final trace = newDeducer(clues, objects: objects).solve();
+      final trace = newEngine(clues, objects: objects).solve();
       expect(trace, isNotNull);
       final placed = {for (final step in trace!) step.guestId: step.cell};
       expect(placed['s2'], p(2, 1));
@@ -985,7 +1002,7 @@ void main() {
         InRoom(suspectId: 's1', roomId: 'r3', negated: false),
         InRoom(suspectId: 's2', roomId: 'r3', negated: false),
       ];
-      expect(newDeducer(clues).solve(), isNull);
+      expect(newEngine(clues).solve(), isNull);
     });
 
     test(
@@ -995,7 +1012,7 @@ void main() {
           for (final s in const ['s0', 's1', 's2'])
             InRoom(suspectId: s, roomId: 'r3', negated: true),
         ];
-        expect(newDeducer(clues).solve(), isNull);
+        expect(newEngine(clues).solve(), isNull);
       },
     );
 
@@ -1028,9 +1045,9 @@ void main() {
           victimPos: p(2, 0),
           objects: const [],
         );
-        final trace = newDeducer(
+        final trace = newEngine(
           clues,
-          tier: count == 1 ? DeduceTier.singles : DeduceTier.probes,
+          tier: count == 1 ? DeductionTier.singles : DeductionTier.probes,
         ).solve();
         if (trace != null) {
           expect(count, 1, reason: 'clues ${clues.map((c) => c.toJson())}');
@@ -1150,14 +1167,14 @@ void main() {
     );
 
     Map<String, Pos>? solve(List<Clue> clues) {
-      final trace = Deducer(
+      final trace = DeductionEngine(
         gridSize: 7,
         rooms: rooms7,
         clues: clues,
         suspectIds: [for (var i = 0; i < 7; i++) 's$i'],
         victimPos: at(1, 2),
         objects: objects7,
-        tier: DeduceTier.probes,
+        tier: DeductionTier.probes,
       ).solve();
       return trace == null
           ? null
@@ -1182,11 +1199,11 @@ void main() {
   group('deductionChainOrder (issue 133)', () {
     /// A minimal valid 3×3 case on the shared fixture rooms; the clues and
     /// the victim vary per test.
-    CaseData handCase({
+    MurderCase handCase({
       required List<Clue> clues,
       List<ObjectDef> objects = const [],
       Pos? victimPos,
-    }) => CaseData(
+    }) => MurderCase(
       seed: 1,
       difficulty: Difficulty.easy,
       rooms: rooms,
@@ -1202,14 +1219,14 @@ void main() {
       solution: {'s0': p(0, 0), 's1': p(1, 1), 's2': p(2, 0)},
     );
 
-    List<DeduceStep> directTrace(CaseData c) => Deducer(
+    List<DeductionStep> directTrace(MurderCase c) => DeductionEngine(
       gridSize: c.gridSize,
       rooms: c.rooms,
       clues: c.clues,
       suspectIds: [for (final s in c.suspects) s.id],
       victimPos: c.victimPos,
       objects: c.objects,
-      tier: deduceTierFor(c.difficulty),
+      tier: deductionTierFor(c.difficulty),
     ).solve()!;
 
     test('generated cases of every difficulty: full coverage, solve() '
@@ -1256,7 +1273,7 @@ void main() {
 
       // A victim standing in no room: the construction-time ArgumentError
       // (line 183). Room r2 leaves (2,2) uncovered.
-      final noRoom = CaseData(
+      final noRoom = MurderCase(
         seed: 1,
         difficulty: Difficulty.easy,
         rooms: [

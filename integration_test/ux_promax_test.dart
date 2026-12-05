@@ -68,8 +68,8 @@ void main() {
     final state = container.read(gameControllerProvider);
     final midGameState = state!;
     final boardRect = tester.getRect(find.byKey(const Key('board_view')));
-    final cell = boardRect.width / midGameState.caseData.gridSize;
-    final first = midGameState.caseData.solution.entries.first;
+    final cell = boardRect.width / midGameState.murderCase.gridSize;
+    final first = midGameState.murderCase.solution.entries.first;
     container.read(gameControllerProvider.notifier).selectSuspect(first.key);
     await tester.pumpAndSettle();
     await tester.tapAt(
@@ -129,8 +129,8 @@ void main() {
     await tester.pumpAndSettle();
     final state3 = container.read(gameControllerProvider)!;
     final boardRect2 = tester.getRect(find.byKey(const Key('board_view')));
-    final cell2 = boardRect2.width / state3.caseData.gridSize;
-    for (final entry in state3.caseData.solution.entries) {
+    final cell2 = boardRect2.width / state3.murderCase.gridSize;
+    for (final entry in state3.murderCase.solution.entries) {
       container.read(gameControllerProvider.notifier).selectSuspect(entry.key);
       await tester.pumpAndSettle();
       await tester.tapAt(
@@ -144,8 +144,8 @@ void main() {
     // The solved transition auto-opens the accuse sheet: pick the murderer
     // to trigger the victory dialog (name lookup in the current locale).
     expect(find.text(l10n.accuseTitle), findsOneWidget);
-    final names = NameForms.forLocale(l10n.localeName, state3.caseData);
-    await tester.tap(find.text(names.nom(state3.caseData.murdererId)).last);
+    final names = NameForms.forLocale(l10n.localeName, state3.murderCase);
+    await tester.tap(find.text(names.nom(state3.murderCase.murdererId)).last);
     await tester.pumpAndSettle();
     expect(find.text(l10n.victoryTitle), findsOneWidget);
     await tester.tap(find.text(l10n.victoryDone));

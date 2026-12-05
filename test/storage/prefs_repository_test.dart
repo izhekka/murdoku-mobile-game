@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 Pos p(int row, int col) => (row: row, col: col);
 
 /// Compact 5x5 case fixture with every clue subtype.
-CaseData fixtureCase() => CaseData(
+MurderCase fixtureCase() => MurderCase(
   seed: 42,
   difficulty: Difficulty.easy,
   rooms: [
@@ -83,7 +83,7 @@ CaseData fixtureCase() => CaseData(
 );
 
 SavedGame fixtureGame() => SavedGame(
-  caseData: fixtureCase(),
+  murderCase: fixtureCase(),
   isDaily: true,
   dailyDate: '2026-11-19',
   board: BoardSnapshot(
@@ -204,7 +204,7 @@ void main() {
     await repo.saveActiveGame(fixtureGame());
     final loaded = repo.loadActiveGame();
     expect(loaded, isNotNull);
-    expect(loaded!.caseData, fixtureCase());
+    expect(loaded!.murderCase, fixtureCase());
     expect(loaded.isDaily, isTrue);
     expect(loaded.dailyDate, '2026-11-19');
     expect(loaded.board.placed, fixtureGame().board.placed);
@@ -227,7 +227,7 @@ void main() {
       's4': {p(0, 2)},
     };
     final game = SavedGame(
-      caseData: fixtureCase(),
+      murderCase: fixtureCase(),
       isDaily: false,
       dailyDate: '',
       board: BoardSnapshot(
@@ -279,7 +279,7 @@ void main() {
   });
 
   test(
-    'malformed caseData degrades to null via the catch guard (issue 35)',
+    'malformed murderCase degrades to null via the catch guard (issue 35)',
     () {
       final payload = <String, Object?>{
         'v': 1,
@@ -310,7 +310,7 @@ void main() {
     expect(game, isNot(equals(Object())));
 
     SavedGame withSeed(SavedGame g, int seed) => SavedGame(
-      caseData: g.caseData.copyWith(seed: seed),
+      murderCase: g.murderCase.copyWith(seed: seed),
       isDaily: g.isDaily,
       dailyDate: g.dailyDate,
       board: g.board,
@@ -318,7 +318,7 @@ void main() {
     expect(game, isNot(withSeed(game, 43)));
 
     SavedGame withDaily(SavedGame g, bool isDaily) => SavedGame(
-      caseData: g.caseData,
+      murderCase: g.murderCase,
       isDaily: isDaily,
       dailyDate: g.dailyDate,
       board: g.board,
@@ -326,7 +326,7 @@ void main() {
     expect(game, isNot(withDaily(game, !game.isDaily)));
 
     SavedGame withDate(SavedGame g, String date) => SavedGame(
-      caseData: g.caseData,
+      murderCase: g.murderCase,
       isDaily: g.isDaily,
       dailyDate: date,
       board: g.board,
@@ -334,7 +334,7 @@ void main() {
     expect(game, isNot(withDate(game, '2026-12-01')));
 
     SavedGame withHints(SavedGame g, int hints) => SavedGame(
-      caseData: g.caseData,
+      murderCase: g.murderCase,
       isDaily: g.isDaily,
       dailyDate: g.dailyDate,
       board: BoardSnapshot(
@@ -434,7 +434,7 @@ void main() {
       expect(a, isNot(missingPool));
       // A missing key equals an explicitly empty list for that difficulty.
       expect(
-        CasePool(byDifficulty: {Difficulty.easy: const <CaseData>[]}),
+        CasePool(byDifficulty: {Difficulty.easy: const <MurderCase>[]}),
         missingPool,
       );
     });
@@ -506,7 +506,7 @@ void main() {
     test('envelope round-trips with v and gen tags', () async {
       final cached = DailyCaseCache(
         date: '2026-11-19',
-        caseData: fixtureCase(),
+        murderCase: fixtureCase(),
       );
       await repo.saveDailyCase(cached);
       expect(repo.loadDailyCase(), cached);
@@ -521,7 +521,7 @@ void main() {
       () async {
         final cached = DailyCaseCache(
           date: '2026-11-19',
-          caseData: fixtureCase(),
+          murderCase: fixtureCase(),
         );
         await repo.saveDailyCase(cached);
         // The classic default matches a legacy envelope with no 'set' key.
@@ -546,7 +546,7 @@ void main() {
         );
         expect(
           repo.loadDailyCase(),
-          DailyCaseCache(date: '2026-11-19', caseData: c),
+          DailyCaseCache(date: '2026-11-19', murderCase: c),
         );
       },
     );
@@ -573,17 +573,17 @@ void main() {
     test('foreign generator tag discards the cache', () async {
       final envelope = DailyCaseCache(
         date: '2026-11-19',
-        caseData: fixtureCase(),
+        murderCase: fixtureCase(),
       ).toJson();
       envelope['gen'] = casePoolGeneratorTag + 1;
       await prefs.setString('murdoku.dailyCase', jsonEncode(envelope));
       expect(repo.loadDailyCase(), isNull);
     });
 
-    test('malformed caseData degrades to null', () async {
+    test('malformed murderCase degrades to null', () async {
       final envelope = DailyCaseCache(
         date: '2026-11-19',
-        caseData: fixtureCase(),
+        murderCase: fixtureCase(),
       ).toJson();
       envelope['caseData'] = {'difficulty': 'nope'};
       expect(DailyCaseCache.tryFromJson(envelope), isNull);
@@ -592,7 +592,7 @@ void main() {
     test('non-string date degrades to null', () async {
       final envelope = DailyCaseCache(
         date: '2026-11-19',
-        caseData: fixtureCase(),
+        murderCase: fixtureCase(),
       ).toJson();
       envelope['date'] = 5;
       expect(DailyCaseCache.tryFromJson(envelope), isNull);
@@ -601,22 +601,25 @@ void main() {
     test('empty date degrades to null', () async {
       final envelope = DailyCaseCache(
         date: '2026-11-19',
-        caseData: fixtureCase(),
+        murderCase: fixtureCase(),
       ).toJson();
       envelope['date'] = '';
       expect(DailyCaseCache.tryFromJson(envelope), isNull);
     });
 
     test('equality compares date and case', () {
-      final a = DailyCaseCache(date: '2026-11-19', caseData: fixtureCase());
-      final copy = DailyCaseCache(date: '2026-11-19', caseData: fixtureCase());
+      final a = DailyCaseCache(date: '2026-11-19', murderCase: fixtureCase());
+      final copy = DailyCaseCache(
+        date: '2026-11-19',
+        murderCase: fixtureCase(),
+      );
       final otherDate = DailyCaseCache(
         date: '2026-11-20',
-        caseData: fixtureCase(),
+        murderCase: fixtureCase(),
       );
       final otherCase = DailyCaseCache(
         date: '2026-11-19',
-        caseData: fixtureCase().copyWith(seed: 43),
+        murderCase: fixtureCase().copyWith(seed: 43),
       );
       expect(a, copy);
       expect(a.hashCode, copy.hashCode);

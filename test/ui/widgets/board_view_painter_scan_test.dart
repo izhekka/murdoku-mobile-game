@@ -143,7 +143,7 @@ final Map<String, (int, List<RoomDef>)> _fixtures = {
 /// (issue 90 D2). The victim keeps a non-victim room cell in its room so the
 /// badge anchor resolves.
 ///
-/// Tiled as exactly FIVE rooms (`CaseData.gridSize` derives from
+/// Tiled as exactly FIVE rooms (`MurderCase.gridSize` derives from
 /// `rooms.length`, issue 93, and the widget-pumped leg renders the board off
 /// the case): two named rooms plus three scan-order filler chunks covering
 /// the remaining cells — the raw-painter legs below pass `gridSize`
@@ -1430,7 +1430,7 @@ void main() {
                 child: RepaintBoundary(
                   key: const Key('victim_scan_boundary'),
                   child: BoardView(
-                    caseData: CaseData(
+                    murderCase: MurderCase(
                       seed: 90,
                       difficulty: Difficulty.easy,
                       rooms: _victimRooms,
@@ -1581,7 +1581,7 @@ void main() {
                 child: RepaintBoundary(
                   key: const Key('victim_scan_boundary_classic'),
                   child: BoardView(
-                    caseData: CaseData(
+                    murderCase: MurderCase(
                       seed: 90,
                       difficulty: Difficulty.easy,
                       rooms: _victimRooms,

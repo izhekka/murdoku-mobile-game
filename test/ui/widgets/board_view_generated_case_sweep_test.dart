@@ -391,12 +391,12 @@ void main() {
       'junction (pocket absorbed, tangential band edges) and scans clean '
       '(issue 101)', (tester) async {
     await tester.runAsync(() async {
-      final caseData = generateCase(
+      final murderCase = generateCase(
         difficulty: _fixtureDifficulty,
         seed: _fixtureSeed,
       );
-      final rooms = caseData.rooms;
-      final g = caseData.gridSize;
+      final rooms = murderCase.rooms;
+      final g = murderCase.gridSize;
       final corner = _roundingCornerAt(rooms, g, _fixtureVertex);
       expect(
         corner,
@@ -556,9 +556,9 @@ void main() {
         var scanned = 0;
         for (final difficulty in Difficulty.values) {
           for (var seed = 1; seed <= _seedsPerDifficulty; seed++) {
-            final caseData = generateCase(difficulty: difficulty, seed: seed);
-            final rooms = caseData.rooms;
-            final g = caseData.gridSize;
+            final murderCase = generateCase(difficulty: difficulty, seed: seed);
+            final rooms = murderCase.rooms;
+            final g = murderCase.gridSize;
             for (final room in rooms) {
               expect(
                 traceRoomOutline(rooms, g, room.id),

@@ -71,7 +71,7 @@ Widget _body(HistoryEntry entry) {
   final board = Padding(
     padding: const EdgeInsets.all(8),
     child: BoardView(
-      caseData: game.caseData,
+      murderCase: game.murderCase,
       placed: game.board.placed,
       xMarks: game.board.xMarks,
       notes: game.board.notes,
@@ -83,7 +83,7 @@ Widget _body(HistoryEntry entry) {
   // SuspectPanel keeps its default showHeader: true — the header is shown
   // per the issue 135 screen spec.
   final panel = SuspectPanel(
-    caseData: game.caseData,
+    murderCase: game.murderCase,
     placed: game.board.placed,
     selectedSuspectId: null,
     onSuspectTap: (_) {},
@@ -91,7 +91,7 @@ Widget _body(HistoryEntry entry) {
   // The stored case's own item set (issue 137): the archived board renders
   // the art it was played with, whatever the setting says now.
   return ItemSetScope(
-    itemSet: game.caseData.itemSet,
+    itemSet: game.murderCase.itemSet,
     child: LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= 600) {

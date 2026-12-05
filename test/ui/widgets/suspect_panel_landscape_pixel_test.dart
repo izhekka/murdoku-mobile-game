@@ -28,7 +28,7 @@ Pos p(int row, int col) => (row: row, col: col);
 /// The 5x5 fixture board with one clue per suspect (same shape as the panel
 /// test's fixture; self-contained here so the raster geometry stays local to
 /// this file).
-final CaseData pixelCase = CaseData(
+final MurderCase pixelCase = MurderCase(
   seed: 1,
   difficulty: Difficulty.easy,
   rooms: [
@@ -148,7 +148,7 @@ void main() {
               SkinScope(tokens: stickerTokens, child: child!),
           home: Scaffold(
             body: SuspectPanel(
-              caseData: pixelCase,
+              murderCase: pixelCase,
               placed: {},
               selectedSuspectId: null,
               onSuspectTap: _noopTap,

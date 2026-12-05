@@ -17,7 +17,7 @@ Pos p(int row, int col) => (row: row, col: col);
 
 /// The 5x5 fixture board; [clues] lets variants stress card sizing (e.g.
 /// suspects carrying several clue cards).
-CaseData buildFixture(List<Clue> clues) => CaseData(
+MurderCase buildFixture(List<Clue> clues) => MurderCase(
   seed: 1,
   difficulty: Difficulty.easy,
   rooms: [
@@ -73,7 +73,7 @@ CaseData buildFixture(List<Clue> clues) => CaseData(
 );
 
 /// 5x5 fixture with one clue per suspect (varied types, incl. negations).
-final CaseData fixture = buildFixture([
+final MurderCase fixture = buildFixture([
   InRoom(suspectId: 's0', roomId: 'r0', negated: false),
   SameRow(suspectId: 's1', targetId: 'V', negated: true),
   SameCol(suspectId: 's2', targetId: 's4', negated: false),
@@ -89,7 +89,7 @@ final CaseData fixture = buildFixture([
 /// Same 5x5 board, but s0 carries four clues (hard cases give suspects
 /// several clue cards): the joined text is taller than the old pinned 150px
 /// wide-branch card even at text scale 1.0.
-final CaseData multiClueFixture = buildFixture([
+final MurderCase multiClueFixture = buildFixture([
   InRoom(suspectId: 's0', roomId: 'r0', negated: false),
   SameRow(suspectId: 's0', targetId: 'V', negated: true),
   SameCol(suspectId: 's0', targetId: 's4', negated: false),
@@ -111,7 +111,7 @@ final CaseData multiClueFixture = buildFixture([
 /// grid clamps, row 2 (Drew/Ellis/empty) sits below the fold with no scroll
 /// affordance, and scrolling can still bring the full bottom-row card on
 /// screen (issue 30).
-final CaseData overflowFixture = buildFixture([
+final MurderCase overflowFixture = buildFixture([
   InRoom(suspectId: 's0', roomId: 'r0', negated: false),
   SameRow(suspectId: 's0', targetId: 'V', negated: true),
   SameRow(suspectId: 's1', targetId: 'V', negated: true),
@@ -143,7 +143,7 @@ final CaseData overflowFixture = buildFixture([
 /// the panel lays out 6 grid children = two full 3-column rows (issue 58: no
 /// decorative trailing slot when the last row is full). The panel only reads
 /// suspects and clue sentences, so rooms/solution stay as-is (issue 39).
-final CaseData standardFixture = fixture.copyWith(
+final MurderCase standardFixture = fixture.copyWith(
   suspects: [
     ...fixture.suspects,
     const Suspect(id: 's5', name: 'Finley'),
@@ -157,7 +157,7 @@ final CaseData standardFixture = fixture.copyWith(
 /// Hard-difficulty stand-in: a seventh guest, so 8 grid children and the
 /// pre-existing more-suspects-than-the-grid-shows scrollable clause apply
 /// (issue 39 non-regression).
-final CaseData hardFixture = standardFixture.copyWith(
+final MurderCase hardFixture = standardFixture.copyWith(
   suspects: [
     ...standardFixture.suspects,
     const Suspect(id: 's6', name: 'Grey'),
@@ -172,7 +172,7 @@ final CaseData hardFixture = standardFixture.copyWith(
 /// display name (stored/custom cases may carry arbitrary names) and s1 is
 /// placed (its check icon narrows the name row): both stress the name row
 /// at the 300px side-panel card width (issue 15).
-final CaseData longNameFixture = fixture.copyWith(
+final MurderCase longNameFixture = fixture.copyWith(
   suspects: [
     const Suspect(id: 's0', name: 'Mercedes Ann Vane'),
     ...fixture.suspects.skip(1),
@@ -183,7 +183,7 @@ final CaseData longNameFixture = fixture.copyWith(
 /// widest pool names (6 glyphs in both locales: 'Harper'/'Morgan'/'Oakley'
 /// en, 'Харпер'/'Морган' ru) and every card is placed, so the check marker
 /// squeezes the name row at its worst case (issue 18).
-final CaseData poolNameFixture = fixture.copyWith(
+final MurderCase poolNameFixture = fixture.copyWith(
   suspects: [
     const Suspect(id: 's0', name: 'Harper', poolIndex: 7),
     const Suspect(id: 's1', name: 'Morgan', poolIndex: 12),
@@ -217,7 +217,7 @@ class _HarnessState extends State<Harness> {
       body: SizedBox(
         width: 320,
         child: SuspectPanel(
-          caseData: fixture,
+          murderCase: fixture,
           placed: {'s2': fixture.solution['s2']!},
           selectedSuspectId: _selected,
           onSuspectTap: (id) {
@@ -231,7 +231,7 @@ class _HarnessState extends State<Harness> {
 }
 
 Widget generatedWrap(
-  CaseData c, {
+  MurderCase c, {
   String? selectedSuspectId,
   void Function(String)? onSuspectTap,
 }) => MaterialApp(
@@ -242,7 +242,7 @@ Widget generatedWrap(
     body: SizedBox(
       width: 320,
       child: SuspectPanel(
-        caseData: c,
+        murderCase: c,
         placed: const {},
         selectedSuspectId: selectedSuspectId,
         onSuspectTap: onSuspectTap ?? (_) {},
@@ -253,7 +253,7 @@ Widget generatedWrap(
 
 /// The panel's own wide branch: the LayoutBuilder sees >=600px and renders
 /// the vertical card column.
-Widget wideWrap(CaseData c) => MaterialApp(
+Widget wideWrap(MurderCase c) => MaterialApp(
   locale: const Locale('en'),
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
@@ -261,7 +261,7 @@ Widget wideWrap(CaseData c) => MaterialApp(
     body: SizedBox(
       width: 600,
       child: SuspectPanel(
-        caseData: c,
+        murderCase: c,
         placed: const {},
         selectedSuspectId: null,
         onSuspectTap: (_) {},
@@ -273,7 +273,7 @@ Widget wideWrap(CaseData c) => MaterialApp(
 /// The panel under a skin scope at the 320px narrow width (issue 23's
 /// builder-level scoping, mirroring lib/app.dart); [selectedId] mirrors the
 /// real panel's selection state.
-Widget skinWrap(SkinTokens tokens, {String? selectedId, CaseData? c}) =>
+Widget skinWrap(SkinTokens tokens, {String? selectedId, MurderCase? c}) =>
     MaterialApp(
       locale: const Locale('en'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -283,7 +283,7 @@ Widget skinWrap(SkinTokens tokens, {String? selectedId, CaseData? c}) =>
         body: SizedBox(
           width: 320,
           child: SuspectPanel(
-            caseData: c ?? fixture,
+            murderCase: c ?? fixture,
             placed: const {},
             selectedSuspectId: selectedId,
             onSuspectTap: (_) {},
@@ -298,7 +298,7 @@ Widget skinWrap(SkinTokens tokens, {String? selectedId, CaseData? c}) =>
 /// (pool names resolve through the localized pools, issue 18); the
 /// localization setup comes from the shared helper (issue 21).
 Widget sidePanelWrap(
-  CaseData c, {
+  MurderCase c, {
   Map<String, Pos> placed = const {},
   Locale locale = const Locale('en'),
   void Function(String)? onSuspectTap,
@@ -308,7 +308,7 @@ Widget sidePanelWrap(
     child: SizedBox(
       width: 300,
       child: SuspectPanel(
-        caseData: c,
+        murderCase: c,
         placed: placed,
         selectedSuspectId: null,
         onSuspectTap: onSuspectTap ?? (_) {},
@@ -321,7 +321,7 @@ Widget sidePanelWrap(
 /// [sidePanelWrap], with the skin's tokens live (issue 26).
 Widget skinSidePanelWrap(
   SkinTokens tokens,
-  CaseData c, {
+  MurderCase c, {
   void Function(String)? onSuspectTap,
 }) => localizedTestApp(
   child: SkinScope(
@@ -330,7 +330,7 @@ Widget skinSidePanelWrap(
       child: SizedBox(
         width: 300,
         child: SuspectPanel(
-          caseData: c,
+          murderCase: c,
           placed: const {},
           selectedSuspectId: null,
           onSuspectTap: onSuspectTap ?? (_) {},
@@ -346,7 +346,7 @@ Widget skinSidePanelWrap(
 /// the space left under the board and toolbar on a narrow phone; [tokens]
 /// scopes a cartoon skin (issue 39).
 Widget pinnedWrap(
-  CaseData c, {
+  MurderCase c, {
   double width = 360,
   double height = 300,
   SkinTokens? tokens,
@@ -364,7 +364,7 @@ Widget pinnedWrap(
         width: width,
         height: height,
         child: SuspectPanel(
-          caseData: c,
+          murderCase: c,
           placed: const {},
           selectedSuspectId: null,
           onSuspectTap: onSuspectTap ?? (_) {},
@@ -375,7 +375,7 @@ Widget pinnedWrap(
 );
 
 /// The panel's own wide branch (>=600px) under a skin scope (issue 26).
-Widget skinWideWrap(SkinTokens tokens, CaseData c) => MaterialApp(
+Widget skinWideWrap(SkinTokens tokens, MurderCase c) => MaterialApp(
   locale: const Locale('en'),
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
@@ -384,7 +384,7 @@ Widget skinWideWrap(SkinTokens tokens, CaseData c) => MaterialApp(
     body: SizedBox(
       width: 600,
       child: SuspectPanel(
-        caseData: c,
+        murderCase: c,
         placed: const {},
         selectedSuspectId: null,
         onSuspectTap: (_) {},
@@ -544,7 +544,7 @@ void main() {
               width: 412,
               height: 400,
               child: SuspectPanel(
-                caseData: fixture,
+                murderCase: fixture,
                 placed: const {},
                 selectedSuspectId: null,
                 onSuspectTap: (_) {},
@@ -772,7 +772,7 @@ void main() {
           body: SizedBox(
             width: 320,
             child: SuspectPanel(
-              caseData: fixture,
+              murderCase: fixture,
               placed: const {},
               selectedSuspectId: null,
               onSuspectTap: (_) {},
@@ -1039,7 +1039,7 @@ void main() {
               width: 412,
               height: 400,
               child: SuspectPanel(
-                caseData: multiClueFixture,
+                murderCase: multiClueFixture,
                 placed: const {},
                 selectedSuspectId: null,
                 onSuspectTap: (_) {},
@@ -1990,7 +1990,7 @@ void main() {
               child: SizedBox(
                 width: 320,
                 child: SuspectPanel(
-                  caseData: objectCellFixture,
+                  murderCase: objectCellFixture,
                   placed: const {},
                   selectedSuspectId: null,
                   onSuspectTap: (_) {},
@@ -2029,7 +2029,7 @@ void main() {
                 child: SizedBox(
                   width: 320,
                   child: SuspectPanel(
-                    caseData: fixture,
+                    murderCase: fixture,
                     placed: const {},
                     selectedSuspectId: null,
                     onSuspectTap: (_) {},
@@ -2081,7 +2081,7 @@ void main() {
         'SuspectPanel was given an unbounded width constraint';
 
     Widget panel() => SuspectPanel(
-      caseData: fixture,
+      murderCase: fixture,
       placed: const {},
       selectedSuspectId: null,
       onSuspectTap: (_) {},
@@ -2171,7 +2171,7 @@ void main() {
     /// receives tight width AND tight height (pinned branch) at the
     /// reference geometry — 575 wide × 277 tall at the 852×393 viewport.
     Widget landscapeWrap(
-      CaseData c, {
+      MurderCase c, {
       double width = 575,
       double height = 277,
       bool showHeader = true,
@@ -2185,7 +2185,7 @@ void main() {
             width: width,
             height: height,
             child: SuspectPanel(
-              caseData: c,
+              murderCase: c,
               placed: const {},
               selectedSuspectId: null,
               onSuspectTap: (_) {},

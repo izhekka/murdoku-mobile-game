@@ -82,5 +82,6 @@ itself.
 | 0021 | Candidate gate thresholds and the positional-clue cap | 2026-12-03 | accepted |
 | 0022 | Game history: whole-game snapshots, capped, in preferences | 2026-12-04 | accepted |
 | 0023 | On-demand daily case with a (date, case) cache | 2026-12-05 | accepted |
+| 0024 | Naming standard and lint-set extension | 2026-12-05 | accepted |
 
 Scope narrowed 2026-11-22: non-architecture records 0001–0003 and 0005–0007 were removed — recoverable from git history.

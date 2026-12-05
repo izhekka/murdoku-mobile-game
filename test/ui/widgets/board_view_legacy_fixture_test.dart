@@ -19,7 +19,7 @@ Widget wrap(Widget child) => MaterialApp(
 
 Future<void> pumpCase(
   WidgetTester tester,
-  CaseData caseData, {
+  MurderCase murderCase, {
   Size view = const Size(320, 569),
 }) async {
   tester.view.physicalSize = view;
@@ -29,7 +29,7 @@ Future<void> pumpCase(
   await tester.pumpWidget(
     wrap(
       BoardView(
-        caseData: caseData,
+        murderCase: murderCase,
         placed: const {},
         xMarks: const {},
         selectedSuspectId: null,

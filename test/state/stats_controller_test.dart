@@ -14,7 +14,7 @@ import '../support/seeded_overrides.dart';
 
 Pos p(int row, int col) => (row: row, col: col);
 
-final CaseData accuseFixture = CaseData(
+final MurderCase accuseFixture = MurderCase(
   seed: 1,
   difficulty: Difficulty.easy,
   rooms: [
@@ -187,7 +187,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: AccuseSheet(
-            caseData: accuseFixture,
+            murderCase: accuseFixture,
             eliminatedSuspects: {'s0'},
           ),
         ),

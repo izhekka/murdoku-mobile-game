@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:murdoku/domain/clue_eval.dart';
+import 'package:murdoku/domain/clue_evaluation.dart';
 import 'package:murdoku/domain/models.dart';
 
 Pos p(int row, int col) => (row: row, col: col);
@@ -323,7 +323,7 @@ void main() {
   });
 
   group('object-cell kinds (issue 111, type-anchored per issue 113)', () {
-    // 3x3 fixture matching the deducer test's; TWO chairs of one kind in
+    // 3x3 fixture matching the engine test's; TWO chairs of one kind in
     // different rooms: o0 at (0,1) r0, o1 at (1,2) r1. The card's objectId
     // is only the witness whose KIND the predicate reads.
     final rooms3 = [

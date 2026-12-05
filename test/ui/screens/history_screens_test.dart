@@ -23,7 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/seeded_overrides.dart';
 
 /// A free cell: not the victim's, not a solution cell — for X marks.
-Pos freeCell(CaseData c) => [
+Pos freeCell(MurderCase c) => [
   for (var row = 0; row < c.gridSize; row++)
     for (var col = 0; col < c.gridSize; col++)
       if ((row: row, col: col) != c.victimPos &&
@@ -35,7 +35,7 @@ Pos freeCell(CaseData c) => [
 SavedGame archivedGame(Difficulty difficulty) {
   final c = generateCase(difficulty: difficulty, seed: 3);
   return SavedGame(
-    caseData: c,
+    murderCase: c,
     isDaily: false,
     dailyDate: '',
     board: BoardSnapshot(
@@ -218,7 +218,7 @@ void main() {
           difficulty: Difficulty.easy,
           finished: true,
           game: SavedGame(
-            caseData: cozyCase,
+            murderCase: cozyCase,
             isDaily: false,
             dailyDate: '',
             board: BoardSnapshot(

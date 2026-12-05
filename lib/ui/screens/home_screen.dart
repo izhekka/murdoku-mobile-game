@@ -167,7 +167,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         leading: const Icon(Icons.play_arrow),
         title: Text(l10n.continueCase),
         subtitle: Text(
-          '${_difficultyLabel(l10n, savedGame.caseData.difficulty)} · '
+          '${_difficultyLabel(l10n, savedGame.murderCase.difficulty)} · '
           '${formatDuration(savedGame.board.elapsed)}',
         ),
         onTap: () {

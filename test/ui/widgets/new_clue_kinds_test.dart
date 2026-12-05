@@ -9,7 +9,7 @@ import 'package:murdoku/ui/widgets/suspect_panel.dart';
 /// the shipped-form guards reject the forms that never ship.
 void main() {
   Pos p(int row, int col) => (row: row, col: col);
-  final c = CaseData(
+  final c = MurderCase(
     seed: 1,
     difficulty: Difficulty.easy,
     rooms: [
