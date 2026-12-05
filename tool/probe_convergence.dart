@@ -280,6 +280,19 @@ String formatMapLiteral(Map<String, Map<int, int?>> mapping) {
 }
 
 void main(List<String> args) {
+  exitCode = runProbe(args);
+}
+
+/// The dispatch surface of [main] (issue #99, from #77): runs one probe
+/// invocation against [args] and returns the process exit code instead of
+/// setting the global — 0 on a success mode, 1 when the check mode finds
+/// drift or exhausts, 2 on a usage error or an unreadable [goldenFile] (the
+/// tool/flutter_test_lock.dart convention). Printing behavior is unchanged:
+/// rows and literals to stdout, usage/exhaust/drift notes to stderr. The
+/// exit codes are pinned by ordinary `flutter test` tests in
+/// test/tool/probe_convergence_test.dart — the wiring was previously only
+/// verifiable by manual invocation (the #74 landing sweep's finding).
+int runProbe(List<String> args, {String goldenFile = goldenFileDefault}) {
   final parsed = parseArgs(args);
   if (parsed == null) {
     stderr.writeln(
@@ -287,34 +300,35 @@ void main(List<String> args) {
       '[mapping|map [<start> [<end>]]] | digests | check',
     );
     // Usage error — the tool/flutter_test_lock.dart convention.
-    exitCode = 2;
-    return;
+    return 2;
   }
   switch (parsed.mode) {
     case ProbeMode.mapping:
       stdout.writeln(
         formatRows(measureMapping(start: parsed.start, end: parsed.end)),
       );
+      return 0;
     case ProbeMode.map:
       _printMapMode(start: parsed.start, end: parsed.end);
+      return 0;
     case ProbeMode.digests:
-      _printDigestsMode();
+      return _printDigestsMode(goldenFile);
     case ProbeMode.check:
-      _printCheckMode();
+      return _printCheckMode(goldenFile);
   }
 }
 
 /// A golden-file read that degrades to the usage-error exit — the digest
-/// modes' only environmental failure (run from the repo root).
-List<GoldenEntry>? readGoldenOrExit() {
+/// modes' only environmental failure (run from the repo root). Returns null
+/// after a stderr note; [runProbe] maps the null to exit 2.
+List<GoldenEntry>? readGoldenOrExit(String goldenFile) {
   try {
-    return readGoldenEntries(goldenFileDefault);
+    return readGoldenEntries(goldenFile);
   } on FileSystemException {
     stderr.writeln(
-      'probe_convergence: golden file not readable: $goldenFileDefault '
+      'probe_convergence: golden file not readable: $goldenFile '
       '(run from the repo root)',
     );
-    exitCode = 2;
     return null;
   }
 }
@@ -332,9 +346,9 @@ void _printMapMode({required int start, required int end}) {
   stdout.writeln(formatMapLiteral(mapping));
 }
 
-void _printDigestsMode() {
-  final entries = readGoldenOrExit();
-  if (entries == null) return;
+int _printDigestsMode(String goldenFile) {
+  final entries = readGoldenOrExit(goldenFile);
+  if (entries == null) return 2;
   final resolved = <({GoldenEntry entry, String digest})>[];
   for (final entry in entries) {
     final digest = digestFor(entry.difficulty, entry.seed);
@@ -350,11 +364,12 @@ void _printDigestsMode() {
     resolved.add((entry: entry, digest: digest));
   }
   stdout.writeln(formatDigestsLiteral(resolved));
+  return 0;
 }
 
-void _printCheckMode() {
-  final entries = readGoldenOrExit();
-  if (entries == null) return;
+int _printCheckMode(String goldenFile) {
+  final entries = readGoldenOrExit(goldenFile);
+  if (entries == null) return 2;
   final report = checkGoldenEntries(entries);
   for (final line in report.ok) {
     stdout.writeln(line);
@@ -367,6 +382,7 @@ void _printCheckMode() {
   }
   if (report.drifted.isNotEmpty || report.exhausts.isNotEmpty) {
     // Verification failure, not a usage error: exit 1 like a failing check.
-    exitCode = 1;
+    return 1;
   }
+  return 0;
 }

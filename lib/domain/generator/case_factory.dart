@@ -187,8 +187,18 @@ const roomNamePool = _roomNames;
 /// test/domain/generator/seed_convergence_test.dart and
 /// golden_digest_test.dart. Hard's widening windows hold fresh layouts
 /// ([attemptSeedFor], issue #98).
-CaseData generateCase({required Difficulty difficulty, required int seed}) {
-  for (var widen = 0; widen <= 3; widen++) {
+///
+/// [maxWiden] is a test-only exhaustion hook (issue #99): production widens
+/// through windows 0..3 (the default); a negative value runs zero attempts
+/// and throws the give-up [StateError] deterministically, re-covering the
+/// give-up/rethrow lines the #93 take-all pool left without a natural
+/// exhaust seed.
+CaseData generateCase({
+  required Difficulty difficulty,
+  required int seed,
+  int maxWiden = 3,
+}) {
+  for (var widen = 0; widen <= maxWiden; widen++) {
     for (var i = 0; i < _budgetFor(difficulty); i++) {
       final attempt = _attempt(
         difficulty,
@@ -226,12 +236,17 @@ CaseData generateCaseWithRecovery({
   required Difficulty difficulty,
   required int seed,
   int recoveryWindows = _recoveredWindows,
+  int maxWiden = 3,
 }) {
   StateError? exhausted;
   for (var window = 0; window <= max(0, recoveryWindows); window++) {
     final attemptSeed = seed + window * _retryBudget;
     try {
-      return generateCase(difficulty: difficulty, seed: attemptSeed);
+      return generateCase(
+        difficulty: difficulty,
+        seed: attemptSeed,
+        maxWiden: maxWiden,
+      );
     } on StateError catch (e) {
       exhausted ??= e; // keep the first error: the requested-seed message
     }

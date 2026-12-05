@@ -471,4 +471,37 @@ void main() {
     // Re-measured 2026-12-04 for issue #98 (hard 9x9, tag 17): 252282575.
     expect(a.seed, 252282575);
   });
+
+  test('exhaustion hook: maxWiden < 0 fires the give-up StateError and the '
+      'recovery rethrow deterministically (#99)', () {
+    // Issue #93's take-all pool removed every natural exhaust seed (measured
+    // across the sweeps and all daily dates), so the give-up StateError and
+    // the recovery catch/rethrow carried zero coverage. The test-only
+    // maxWiden hook re-covers those lines deterministically — no reliance on
+    // a natural exhaust.
+    // Zero attempts run, so generateCase gives up immediately.
+    expect(
+      () => generateCase(difficulty: Difficulty.easy, seed: 1, maxWiden: -1),
+      throwsStateError,
+    );
+    // With no recovery windows, the catch keeps the FIRST window's error and
+    // rethrows it after the loop: the message carries the requested seed.
+    final messages = <String>[];
+    for (var run = 0; run < 2; run++) {
+      try {
+        generateCaseWithRecovery(
+          difficulty: Difficulty.easy,
+          seed: 1,
+          recoveryWindows: 0,
+          maxWiden: -1,
+        );
+        fail('the exhausted recovery must rethrow');
+      } on StateError catch (e) {
+        messages.add(e.message);
+      }
+    }
+    expect(messages.first, contains('seed 1'));
+    // Two runs restart the same windows: identical messages.
+    expect(messages.first, messages.last);
+  });
 }

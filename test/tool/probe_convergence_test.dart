@@ -273,4 +273,41 @@ void main() {
       expect(result.ok, isEmpty);
     });
   });
+
+  group('runProbe dispatch pins (issue #99, from #77)', () {
+    // The main()-side wiring — exit-code mapping and golden-file resolution —
+    // was only verifiable by manual invocation before (the #74 landing sweep's
+    // finding): these pins make a regression fail `flutter test`.
+    test('exit 0 on a success mode (mapping over one seed)', () {
+      expect(runProbe(const ['mapping', '0', '0']), 0);
+    });
+
+    test('exit 0 on the check mode over the committed golden (#72 rails)', () {
+      // The committed digests verify clean (the checkGolden group pins the
+      // premise), so the full check invocation is a success: exit 0.
+      expect(runProbe(const ['check']), 0);
+    });
+
+    test('exit 2 on a usage error', () {
+      expect(runProbe(const ['bogus']), 2);
+    });
+
+    test('exit 2 on a missing golden file', () {
+      const missing = 'does/not/exist_golden.dart';
+      expect(runProbe(const ['digests'], goldenFile: missing), 2);
+      expect(runProbe(const ['check'], goldenFile: missing), 2);
+    });
+
+    test('exit 1 on a drifted committed value (check mode)', () {
+      final dir = Directory.systemTemp.createTempSync('probe_dispatch_test');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}${Platform.pathSeparator}golden.dart';
+      File(path).writeAsStringSync(
+        'const golden = {\n'
+        "  'easy/1': 'deadbeefdeadbeef',\n"
+        '};\n',
+      );
+      expect(runProbe(const ['check'], goldenFile: path), 1);
+    });
+  });
 }

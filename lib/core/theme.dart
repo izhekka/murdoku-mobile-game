@@ -40,6 +40,13 @@ class AppTheme {
         foregroundColor: scheme.onSurface,
         centerTitle: true,
       ),
+      // Issue 99 (from 80): the iOS fidelity pass measured the painted
+      // touched surfaces of dialog text-action rows at ~40pt against the
+      // 44x44 rubric while the layout boxes passed. The minimum sizes lift
+      // the PAINTED surfaces; the painted extents are pinned by
+      // test/ui/widgets/min_surface_pixel_test.dart.
+      textButtonTheme: _minSurfaceTextButtonTheme,
+      segmentedButtonTheme: _minSurfaceSegmentedButtonTheme,
     );
   }
 
@@ -106,9 +113,37 @@ class AppTheme {
           foregroundColor: t.appBackground,
         ),
       ),
+      // Issue 99 (from 80): the same 44pt painted-surface floor as the
+      // classic theme (see _build).
+      textButtonTheme: _minSurfaceTextButtonTheme,
+      segmentedButtonTheme: _minSurfaceSegmentedButtonTheme,
       dividerTheme: DividerThemeData(color: t.ink.withValues(alpha: 0.12)),
     );
   }
+
+  /// The 44pt touched-surface floor for dialog/menu text actions (issue 99,
+  /// from 80): the M3 default paints text buttons 40pt tall.
+  static final TextButtonThemeData _minSurfaceTextButtonTheme =
+      TextButtonThemeData(
+        style: TextButton.styleFrom(minimumSize: const Size(64, 44)),
+      );
+
+  /// The 44pt touched-surface floor for segmented rows (issue 99, from 80).
+  /// Flutter hard-floors each segment at 40pt internally (`minimumSize` on
+  /// this style does not move the painted surface — measured on this
+  /// branch), and the tap-target padding sits outside the painted ink, so
+  /// the vertical padding is the theme-level lever: the M3 default 8pt
+  /// paints 40pt segments; 16pt paints 46pt on the test-font labels and 52pt
+  /// on the 20pt-tall app labels. Horizontal padding stays at the M3
+  /// default 16.
+  static final SegmentedButtonThemeData _minSurfaceSegmentedButtonTheme =
+      SegmentedButtonThemeData(
+        style: const ButtonStyle(
+          padding: WidgetStatePropertyAll<EdgeInsets>(
+            EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          ),
+        ),
+      );
 
   /// Room tints of the given skin, extended/wrapped to [count]. Classic
   /// keeps the vivid noir palette; cartoon skins use their mockup tints

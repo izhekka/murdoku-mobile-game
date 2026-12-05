@@ -99,9 +99,18 @@ void main() {
     /// Taps the theme and skin segments (in the now-current locale); the
     /// dark mode only exists on the classic skin (cartoon skins force
     /// light, lib/app.dart), the light sweeps restore the shipped default.
+    /// Issue 109 hid the Theme section on cartoon skins, so a dark sweep
+    /// switches the skin FIRST (the section appears on classic) and a light
+    /// sweep only restores the default skin — the theme segments do not
+    /// exist there.
     Future<void> switchTheme({required bool dark}) async {
-      await tester.tap(find.text(dark ? l10n.themeDark : l10n.themeLight));
-      await tester.tap(find.text(dark ? l10n.skinClassic : l10n.skinSticker));
+      if (dark) {
+        await tester.tap(find.text(l10n.skinClassic));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.themeDark));
+      } else {
+        await tester.tap(find.text(l10n.skinSticker));
+      }
       await tester.pumpAndSettle();
       await tester.pumpAndSettle();
     }
@@ -152,7 +161,14 @@ void main() {
       l10n = await switchLanguage(target);
       await switchTheme(dark: dark);
       l10n = l10nOf(tester); // resolve getters in the NEW locale
-      expect(onTop(find.text(l10n.themeModeLabel)), findsOneWidget);
+      // The Theme section renders only on classic (issue 109): dark sweeps
+      // park on classic and pin the theme label; light sweeps park on the
+      // sticker default and pin the skin section label instead.
+      if (dark) {
+        expect(onTop(find.text(l10n.themeModeLabel)), findsOneWidget);
+      } else {
+        expect(onTop(find.text(l10n.skinLabel)), findsOneWidget);
+      }
       await shot('settings_plain_$p');
 
       // 2. Reset progress through the real confirm dialog (wipes
