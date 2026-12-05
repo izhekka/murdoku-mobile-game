@@ -119,7 +119,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   /// The wide body (issue 109): continue/new-case/daily stacked in the left
   /// column (the issue-96 spacer rhythm between them), the how-to-play /
-  /// stats / settings menu card in the right one; both columns top-aligned.
+  /// stats / settings menu card in the right one; both columns top-aligned
+  /// and separated by the same 8 px spacer as the stacked cards (issue 134).
   /// Each column scrolls (the portrait ListView's discipline carried over):
   /// overflow is never allowed — the issue-107 render-proof test boots
   /// through home at 600×280, where three cards exceed the 224px body.
@@ -151,6 +152,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
           ),
+          const SizedBox(width: 8),
           Expanded(child: SingleChildScrollView(child: _menuCard(l10n))),
         ],
       ),

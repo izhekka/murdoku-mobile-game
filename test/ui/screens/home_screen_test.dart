@@ -488,11 +488,87 @@ void main() {
       expect(continueRect.left, newRect.left);
       expect(newRect.left, dailyRect.left);
       // The menu card is the right column, top-aligned with the left one.
-      // The columns' card boxes meet at the Expanded seam (667−24)/2 + 12 =
-      // 333.5; a single column would put the menu at x=12 under daily.right
-      // = 655 and fail this.
+      // Issue 134: the columns are separated by the 8 px card spacer, so
+      // the left column ends at 12 + (667−24−8)/2 = 329.5 and the right
+      // starts at 337.5; a single column would put the menu at x=12 under
+      // daily.right = 655 and fail this.
       expect(menuRect.left, greaterThanOrEqualTo(dailyRect.right));
       expect((menuRect.top - continueRect.top).abs(), lessThan(1));
+    });
+
+    testWidgets('667x375 cartoon: the column gap equals the stacked '
+        'button gap', (tester) async {
+      await useSurface(tester, const Size(667, 375));
+      await pumpHome(tester);
+      container
+          .read(gameControllerProvider.notifier)
+          .startNewCase(Difficulty.easy, seed: 3);
+      await tester.pumpAndSettle();
+      final l10n = l10nOf(tester);
+
+      final continueRect = cardOf(tester, find.text(l10n.continueCase));
+      final newRect = cardOf(tester, find.text(l10n.newCase));
+      final dailyRect = cardOf(tester, find.text(l10n.dailyCase));
+      final menuRect = cardOf(tester, find.text(l10n.settingsTitle));
+
+      // Issue 134: the horizontal box gap between the two groups equals
+      // the vertical box gap between the stacked left cards (both built
+      // from the same 8 px spacer), so the drawn separator matches the
+      // stacked-button rhythm: box gap + 2 × 4 px cartoon margin = 16.
+      final stackedGap = newRect.top - continueRect.bottom;
+      final columnGap = menuRect.left - dailyRect.right;
+      expect(columnGap, closeTo(stackedGap, 1));
+      expect(columnGap, closeTo(8, 1));
+      expect(columnGap + 2 * 4, closeTo(16, 1));
+    });
+
+    testWidgets('667x375 classic: the column gap follows the classic '
+        'button gap', (tester) async {
+      await useSurface(tester, const Size(667, 375));
+      await pumpHome(tester);
+      container
+          .read(settingsControllerProvider.notifier)
+          .setSkin(SkinSetting.classic);
+      await tester.pumpAndSettle();
+      container
+          .read(gameControllerProvider.notifier)
+          .startNewCase(Difficulty.easy, seed: 3);
+      await tester.pumpAndSettle();
+      final l10n = l10nOf(tester);
+
+      final continueRect = cardOf(tester, find.text(l10n.continueCase));
+      final newRect = cardOf(tester, find.text(l10n.newCase));
+      final dailyRect = cardOf(tester, find.text(l10n.dailyCase));
+      final menuRect = cardOf(tester, find.text(l10n.settingsTitle));
+
+      // Owner decision on issue 134: classic keeps its own button gap —
+      // box gap 8 + 2 × 8 px card margin = 24, no forced 16.
+      final stackedGap = newRect.top - continueRect.bottom;
+      final columnGap = menuRect.left - dailyRect.right;
+      expect(columnGap, closeTo(stackedGap, 1));
+      expect(columnGap, closeTo(8, 1));
+      expect(columnGap + 2 * 8, closeTo(24, 1));
+    });
+
+    testWidgets('600x280 with a save: two groups, 8 px box gap, no '
+        'overflow', (tester) async {
+      await useSurface(tester, const Size(600, 280));
+      await pumpHome(tester);
+      container
+          .read(gameControllerProvider.notifier)
+          .startNewCase(Difficulty.easy, seed: 3);
+      await tester.pumpAndSettle();
+      final l10n = l10nOf(tester);
+
+      final dailyRect = cardOf(tester, find.text(l10n.dailyCase));
+      final menuRect = cardOf(tester, find.text(l10n.settingsTitle));
+
+      // Issue-107 short wide window stays overflow-free with the two
+      // columns 4 px narrower (issue 134).
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SingleChildScrollView), findsNWidgets(2));
+      expect(menuRect.left, greaterThanOrEqualTo(dailyRect.right));
+      expect(menuRect.left - dailyRect.right, closeTo(8, 1));
     });
 
     testWidgets('402x874 portrait with a save: the single column is '
