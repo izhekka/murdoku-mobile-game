@@ -35,4 +35,10 @@ if [ -n "$files" ]; then
 	dart format --output=none --set-exit-if-changed $files || exit 1
 fi
 
-flutter analyze || exit 1
+# Git exports its bookkeeping vars (GIT_DIR et al.) to hooks; in a linked
+# worktree GIT_DIR points into .git/worktrees/* and the flutter tool's own
+# git-based version stamp then resolves against the wrong repo — the tool
+# reports 0.0.0-unknown and pub fails every SDK constraint. The flutter
+# invocation needs them gone (issue 138 stage 2 runs in a worktree).
+env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_CONFIG_PARAMETERS \
+	flutter analyze || exit 1

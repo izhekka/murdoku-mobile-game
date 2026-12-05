@@ -257,8 +257,9 @@ class _GameScreenState extends ConsumerState<GameScreen>
         Difficulty.hard => l10n.difficultyHard,
       };
 
-  /// The mansion map, wired to the controller. While Notes is on the
-  /// row/column occupancy dimming is off (issue 131).
+  /// The mansion map, wired to the controller. The row/column occupancy
+  /// dim stays on in every tool (issue 138 removes the issue-131
+  /// Notes-mode suppression).
   Widget _board(GameState state) {
     return Padding(
       padding: const EdgeInsets.all(8),
@@ -267,7 +268,6 @@ class _GameScreenState extends ConsumerState<GameScreen>
         placed: state.placed,
         xMarks: state.xMarks,
         notes: state.notes,
-        dimRowsAndCols: state.tool != BoardTool.notes,
         selectedSuspectId: state.selectedSuspectId,
         onCellTap: (p) => ref.read(gameControllerProvider.notifier).tapCell(p),
         onCellDrag: (p) {

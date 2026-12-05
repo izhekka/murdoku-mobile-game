@@ -33,7 +33,6 @@ Future<void> pumpBoard(
   required Map<String, Pos> placed,
   required Set<Pos> xMarks,
   Map<String, Set<Pos>> notes = const {},
-  bool dimRowsAndCols = true,
   String? selected,
   double textScale = 1.0,
   SkinTokens? tokens,
@@ -53,7 +52,6 @@ Future<void> pumpBoard(
         placed: placed,
         xMarks: xMarks,
         notes: notes,
-        dimRowsAndCols: dimRowsAndCols,
         selectedSuspectId: selected,
         onCellTap: onCellTap ?? (_) {},
         onCellDrag: onCellDrag ?? (_) {},
@@ -1027,8 +1025,8 @@ void main() {
     expect(after.length, 3);
   });
 
-  testWidgets('furniture in a marked cell demotes to the small top-left '
-      'sprite (issue 131)', (tester) async {
+  testWidgets('furniture in a marked cell stays centered at full size '
+      '(issue 138 removes the small top-left sprite)', (tester) async {
     final obj = fixture.objects.first;
     await pumpBoard(
       tester,
@@ -1047,14 +1045,19 @@ void main() {
     final spriteRect = tester.getRect(find.byWidget(sprites.first));
     expect(
       spriteRect.width,
-      closeTo(12 * 1.35, 0.01),
-      reason: 'the small demoted sprite (size 12, rendered at 1.35x)',
+      closeTo(28 * 1.35, 0.01),
+      reason:
+          'the item keeps its centered full size (28, rendered at '
+          '1.35x) under the marks',
     );
-    // Top-left corner of the cell: the 2px sprite pad plus the cell
-    // border's inset (0.5 thin, 2.5 on room boundaries) — never near the
-    // center the unmarked cell uses.
-    expect(spriteRect.left - rect.left, inInclusiveRange(2, 4.6));
-    expect(spriteRect.top - rect.top, inInclusiveRange(2, 4.6));
+    // The classic border insets content asymmetrically (thick boundary
+    // edges vs thin interior ones), so allow the ~1px shift it causes.
+    expect(spriteRect.center.dx, closeTo(rect.center.dx, 1.5));
+    expect(
+      spriteRect.center.dy,
+      closeTo(rect.center.dy, 1.5),
+      reason: 'the item stays cell-centered under the marks',
+    );
   });
 
   testWidgets('an unmarked furniture cell keeps its centered sprite '
@@ -1073,8 +1076,10 @@ void main() {
     );
   });
 
-  testWidgets('dimRowsAndCols false removes the occupancy fill next to a '
-      'placed guest on classic (issue 131)', (tester) async {
+  testWidgets('the occupancy fill blends over the neighbor of a placed '
+      'guest on classic (issue 131; issue 138 keeps it on everywhere)', (
+    tester,
+  ) async {
     final guest = fixture.suspects.first.id;
     final pos = fixture.solution[guest]!;
     Pos peerCell() => [
@@ -1104,7 +1109,6 @@ void main() {
           alpha: 0.55,
         );
 
-    // Default (dim on): today's look — the occupancy overlay blends in.
     await pumpBoard(tester, placed: {guest: pos}, xMarks: {});
     final scheme = Theme.of(tester.element(find.byKey(Key('cell_0_0'))))
         .colorScheme;
@@ -1112,19 +1116,11 @@ void main() {
       fillOf(peerCell()),
       Color.alphaBlend(classicBlockedOverlay(scheme), plainFill),
     );
-
-    // Dim off: the plain room tint only.
-    await pumpBoard(
-      tester,
-      placed: {guest: pos},
-      xMarks: {},
-      dimRowsAndCols: false,
-    );
-    expect(fillOf(peerCell()), plainFill);
   });
 
-  testWidgets('dimRowsAndCols false removes the occupancy fill next to a '
-      'placed guest on a cartoon skin (issue 131)', (tester) async {
+  testWidgets('the occupancy fill blends over the neighbor of a placed '
+      'guest on every cartoon skin (issue 131; issue 138 keeps it on '
+      'everywhere)', (tester) async {
     final guest = fixture.suspects.first.id;
     final pos = fixture.solution[guest]!;
     final peer = [
@@ -1146,22 +1142,11 @@ void main() {
                 .decoration
             as BoxDecoration?;
 
-    // Default (dim on): the blocked overlay sits on the neighbor cell.
-    // Dim off removes it on every cartoon skin — the flag gates the shared
-    // fill branch, not the skin.
+    // The blocked overlay sits on the neighbor cell of every cartoon skin —
+    // the fill branch is shared, not per-skin.
     for (final tokens in [stickerTokens, candyTokens, comicTokens]) {
       await pumpBoard(tester, placed: {guest: pos}, xMarks: {}, tokens: tokens);
       expect(decorationOf(peer)!.color, cartoonBlockedOverlay);
-
-      // Dim off: no decoration at all — the room tile shows through.
-      await pumpBoard(
-        tester,
-        placed: {guest: pos},
-        xMarks: {},
-        dimRowsAndCols: false,
-        tokens: tokens,
-      );
-      expect(decorationOf(peer), isNull);
     }
   });
 

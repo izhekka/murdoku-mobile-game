@@ -2108,6 +2108,63 @@ void main() {
       expect(find.byType(HomeScreen), findsOneWidget);
       expect(find.text(l10n.quitConfirmTitle), findsNothing);
     });
+
+    testWidgets('the occupancy dim stays on while the Notes tool is active '
+        '(issue 138 removes the issue-131 suppression)', (tester) async {
+      await pumpGame(tester, tutorialSeen: true, skin: SkinSetting.classic);
+      await placeFirstGuest(tester);
+      final guest = currentCase().solution.entries.first;
+      final c = currentCase();
+      final peer = [
+        for (var col = 0; col < c.gridSize; col++)
+          if ((row: guest.value.row, col: col) != guest.value &&
+              (row: guest.value.row, col: col) != c.victimPos)
+            (row: guest.value.row, col: col),
+      ].first;
+      final control = [
+        for (var row = 0; row < c.gridSize; row++)
+          for (var col = 0; col < c.gridSize; col++)
+            if (row != guest.value.row &&
+                col != guest.value.col &&
+                (row: row, col: col) != c.victimPos)
+              (row: row, col: col),
+      ].first;
+
+      Color? cellFill(Pos p) =>
+          (tester
+                      .widget<Container>(
+                        find
+                            .descendant(
+                              of: find.byKey(Key('cell_${p.row}_${p.col}')),
+                              matching: find.byType(Container),
+                            )
+                            .first,
+                      )
+                      .decoration
+                  as BoxDecoration?)
+              ?.color;
+
+      final placeToolFill = cellFill(peer);
+      expect(
+        placeToolFill,
+        isNot(cellFill(control)),
+        reason: 'the placed guest dims its row (sanity)',
+      );
+
+      // Switch to Notes through the real chooser UI (issue 131).
+      final l10n = l10nOf(tester);
+      await tester.tap(find.byKey(const Key('tool_place')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.toolNotes));
+      await tester.pumpAndSettle();
+      expect(
+        cellFill(peer),
+        placeToolFill,
+        reason:
+            'the occupancy dim renders identically while the Notes '
+            'tool is active (the issue-131 suppression is gone)',
+      );
+    });
   });
 }
 

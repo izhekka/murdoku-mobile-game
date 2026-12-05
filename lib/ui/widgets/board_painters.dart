@@ -574,86 +574,62 @@ Path _roomOutlinePath(List<Pos> loop, double cellSize, double radius) {
   return path;
 }
 
-/// Issue 125: runs of orthogonally adjacent same-kind groupable items,
-/// derived from positions alone (no saved data). Each run holds 2+ cells in
-/// discovery order, so every cell after the first touches an earlier one;
-/// lone items form no run.
-List<List<Pos>> groupRuns(List<ObjectDef> objects) => [
-  for (final kind in ObjectKind.values.where((k) => k.canGroup))
-    ..._kindRuns({
-      for (final o in objects)
-        if (o.kind == kind) o.pos,
-    }),
-];
-
-/// The runs of 2+ connected cells among [left] (consumed).
-List<List<Pos>> _kindRuns(Set<Pos> left) {
-  final runs = <List<Pos>>[];
-  while (left.isNotEmpty) {
-    runs.add(_takeRun(left));
-  }
-  return runs.where((r) => r.length > 1).toList();
-}
-
-bool _touches(Pos a, Pos b) =>
-    (a.row - b.row).abs() + (a.col - b.col).abs() == 1;
-
-/// Removes from [left] and returns one connected run, in discovery order.
-List<Pos> _takeRun(Set<Pos> left) {
-  final run = <Pos>[left.first];
-  left.remove(run.first);
-  for (var i = 0; i < run.length; i++) {
-    final next = left.where((c) => _touches(c, run[i])).toList();
-    left.removeAll(next);
-    run.addAll(next);
-  }
-  return run;
-}
-
-/// Draws one joining line through the cell centres of every [groupRuns] run
-/// (issue 125); lone items get none.
-class ItemGroupPainter extends CustomPainter {
-  ItemGroupPainter({
-    required this.objects,
+/// Tiny dashed outline per cell on the cartoon skins (issue 138) — the
+/// owner-approved stage-1 mock look: dash 3 / gap 3, 1px stroke, 3px inset,
+/// in the skin's own mortar/border token color. Classic never paints it
+/// (it already has per-cell borders).
+class SkinCellDashPainter extends CustomPainter {
+  SkinCellDashPainter({
+    required this.gridSize,
     required this.cellSize,
     required this.color,
-    required this.lineWidth,
-    this.skip = const {},
   });
 
-  final List<ObjectDef> objects;
+  final int gridSize;
   final double cellSize;
   final Color color;
-  final double lineWidth;
-
-  /// Cells holding a placed guest: no segment touches them, so the line
-  /// never strikes through an avatar.
-  final Set<Pos> skip;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
-      ..strokeWidth = lineWidth
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    Offset centre(Pos p) =>
-        Offset((p.col + 0.5) * cellSize, (p.row + 0.5) * cellSize);
-    for (final run in groupRuns(objects)) {
-      // Link each cell to its nearest earlier neighbour so an L or T shaped
-      // run draws as a connected tree.
-      for (var i = 1; i < run.length; i++) {
-        // Discovery order guarantees an earlier touching cell exists.
-        final prev = run.take(i).firstWhere((c) => _touches(c, run[i]));
-        if (skip.contains(prev) || skip.contains(run[i])) continue;
-        canvas.drawLine(centre(prev), centre(run[i]), paint);
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (var row = 0; row < gridSize; row++) {
+      for (var col = 0; col < gridSize; col++) {
+        _strokeCellDashes(canvas, paint, row, col);
+      }
+    }
+  }
+
+  /// One cell's dashed rounded outline: the 3px-inset rounded rect
+  /// stroked as dash 3 / gap 3 along its path.
+  void _strokeCellDashes(Canvas canvas, Paint paint, int row, int col) {
+    final rect = Rect.fromLTWH(
+      col * cellSize + 3,
+      row * cellSize + 3,
+      cellSize - 6,
+      cellSize - 6,
+    );
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(2)));
+    for (final metric in path.computeMetrics()) {
+      const dash = 3.0;
+      const gap = 3.0;
+      var dist = 0.0;
+      var drawing = true;
+      while (dist < metric.length) {
+        final next = math.min(dist + (drawing ? dash : gap), metric.length);
+        if (drawing) canvas.drawPath(metric.extractPath(dist, next), paint);
+        dist = next;
+        drawing = !drawing;
       }
     }
   }
 
   @override
-  bool shouldRepaint(ItemGroupPainter old) => _fieldsChanged(
-    [objects, cellSize, color, lineWidth, skip],
-    [old.objects, old.cellSize, old.color, old.lineWidth, old.skip],
+  bool shouldRepaint(SkinCellDashPainter oldDelegate) => _fieldsChanged(
+    [gridSize, cellSize, color],
+    [oldDelegate.gridSize, oldDelegate.cellSize, oldDelegate.color],
   );
 }

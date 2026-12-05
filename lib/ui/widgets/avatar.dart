@@ -22,18 +22,30 @@ class Avatar extends StatelessWidget {
     required this.color,
     required this.selected,
     this.size = 40,
+    this.rimColor,
   });
 
   final Color color;
   final bool selected;
   final double size;
 
+  /// Optional ring drawn at the disc's edge (issue 138: the board's notes
+  /// marks carry a rim so their boundary holds 3:1 on dimmed cells). Null
+  /// keeps today's bare disc everywhere else.
+  final Color? rimColor;
+
   @override
   Widget build(BuildContext context) {
     final inner = Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color,
+        border: rimColor == null
+            ? null
+            : Border.all(color: rimColor!, width: 2),
+      ),
       child: Icon(Icons.person, size: size * 0.7, color: Colors.white),
     );
     if (!selected) return inner;

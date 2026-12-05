@@ -8,12 +8,15 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:murdoku/core/skins.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
+import 'package:murdoku/l10n/generated/app_localizations.dart';
 import 'package:murdoku/ui/widgets/board_view.dart';
+import 'package:murdoku/ui/widgets/item_sprite.dart';
 
 /// The generated-case thorn sweep (issue 101 AC: the permanent cure).
 ///
@@ -588,4 +591,400 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 20)),
   );
+
+  testWidgets(
+    'generated-case sweep: the issue-138 visual regressions through the '
+    'real BoardView — no group-line pixels, noted cells carry the dim, and '
+    'an item under a placed guest stays full-size (issue 138 AC)',
+    (tester) async {
+      // NOTE: body deliberately NOT wrapped in runAsync — the pump helper
+      // and the capture helper each scope their own runAsync calls, and
+      // nested runAsync is denied.
+      const boardSide = 320.0;
+      var scannedBoards = 0;
+      for (final difficulty in Difficulty.values) {
+        for (final seed in [1, 2]) {
+          final caseData = generateCase(difficulty: difficulty, seed: seed);
+          final g = caseData.gridSize;
+          final cell = boardSide / g;
+          for (final tokens in <SkinTokens?>[null, stickerTokens]) {
+            final skinName = tokens == null ? 'classic' : tokens.skin.name;
+            final seats = caseData.objects.where((o) => o.occupiable).toList();
+            expect(
+              seats,
+              isNotEmpty,
+              reason:
+                  '$difficulty seed $seed: every generated case '
+                  'carries an occupiable item for the guest-on-item '
+                  'scenario',
+            );
+            final guest = caseData.suspects.first.id;
+            final guestCell = seats.first.pos;
+            final noted = _notedCell(caseData, guestCell);
+            final notes = {
+              guest: {noted},
+            };
+            await _pumpBoard(
+              tester,
+              caseData,
+              tokens: tokens,
+              placed: {guest: guestCell},
+              notes: notes,
+              boardSide: boardSide,
+            );
+            await _pumpBoard(
+              tester,
+              caseData,
+              tokens: tokens,
+              placed: {guest: guestCell},
+              notes: notes,
+              boardSide: boardSide,
+            );
+            final notedBoard = await _captureBoard(tester);
+            // (1) No group-line pixels: along every adjacent pair of a
+            // group run, the midpoint patch (±2 logical px around the
+            // shared edge — clear of the sprites, the dash insets and the
+            // rounded dash corners) must be uniform PER HALF (split across
+            // the shared edge): one tile-tint color each side, dimmed or
+            // not. A joining line through the midpoint would break the
+            // uniformity; a dim boundary between the two cells would not.
+            // The classic skin skips the pixel scan — its own per-cell
+            // borders legitimately cross the shared edge, and its line
+            // painter is structurally gone (deleted with the overlay
+            // instantiation).
+            if (tokens != null) {
+              for (final run in _groupRuns(caseData.objects)) {
+                for (var i = 1; i < run.length; i++) {
+                  final prev = run
+                      .take(i)
+                      .firstWhere((c) => _touches(c, run[i]));
+                  // A pair straddling a room boundary carries a legitimate
+                  // wall stroke at the shared edge — the joining lines the
+                  // issue removes only ever drew within a room.
+                  if (roomOf(caseData.rooms, prev) !=
+                      roomOf(caseData.rooms, run[i])) {
+                    continue;
+                  }
+                  final patch = _midpointPatchPx(prev, run[i], cell);
+                  final horizontal = prev.row == run[i].row;
+                  // Each half pulls 1 capture px away from the shared
+                  // edge to skip the tiles' boundary AA row (which can
+                  // blend a dimmed tile with an undimmed neighbor).
+                  final firstHalf = horizontal
+                      ? Rect.fromLTWH(
+                          patch.left,
+                          patch.top,
+                          patch.width / 2 - 1,
+                          patch.height,
+                        )
+                      : Rect.fromLTWH(
+                          patch.left,
+                          patch.top,
+                          patch.width,
+                          patch.height / 2 - 1,
+                        );
+                  final secondHalf = horizontal
+                      ? Rect.fromLTWH(
+                          patch.left + patch.width / 2 + 1,
+                          patch.top,
+                          patch.width / 2 - 1,
+                          patch.height,
+                        )
+                      : Rect.fromLTWH(
+                          patch.left,
+                          patch.top + patch.height / 2 + 1,
+                          patch.width,
+                          patch.height / 2 - 1,
+                        );
+                  for (final half in [firstHalf, secondHalf]) {
+                    final dominant = _dominantColor(notedBoard, half);
+                    expect(
+                      _patchMatchesColor(notedBoard, half, dominant),
+                      isTrue,
+                      reason:
+                          '$difficulty seed $seed ($skinName): group-run '
+                          'midpoint between $prev and ${run[i]} must be '
+                          'uniform tile fill per half — no joining-line '
+                          'pixels',
+                    );
+                  }
+                }
+              }
+            }
+            // (2) The noted cell carries the dim: its fill differs from
+            // the same cell without notes.
+            final notedPx = _cellRectPx(noted, g, boardSide);
+            await _pumpBoard(
+              tester,
+              caseData,
+              tokens: tokens,
+              placed: {guest: guestCell},
+              boardSide: boardSide,
+            );
+            final withoutNotes = await _captureBoard(tester);
+            await _pumpBoard(
+              tester,
+              caseData,
+              tokens: tokens,
+              placed: {guest: guestCell},
+              notes: notes,
+              boardSide: boardSide,
+            );
+            final withNotes = await _captureBoard(tester);
+            final notedCorner = Rect.fromLTWH(
+              notedPx.left + 6,
+              notedPx.top + 6,
+              14,
+              14,
+            );
+            expect(
+              _countDiffering(withNotes, withoutNotes, notedCorner),
+              greaterThan(20),
+              reason:
+                  '$difficulty seed $seed ($skinName): the noted cell '
+                  'corner must change vs the unnoted pump — the notes dim '
+                  'renders',
+            );
+            // (3) The item under the placed guest stays full-size.
+            // Classic pins the sprite at 28; the cartoon skins shrink the
+            // size param inside the wall pass on narrow boards (issue 82).
+            final expectedSizeParam = tokens == null
+                ? 28.0
+                : math.min(
+                    28,
+                    math.max(0, (cell - (tokens.roomLineWidth + 2) * 2) / 1.35),
+                  );
+            final boardRect = tester.getRect(
+              find.byKey(const Key('board_view')),
+            );
+            final cellGlobal = Rect.fromLTWH(
+              boardRect.left + guestCell.col * cell,
+              boardRect.top + guestCell.row * cell,
+              cell,
+              cell,
+            );
+            final sprites = [
+              for (final w in tester.widgetList<ItemSprite>(
+                find.byType(ItemSprite),
+              ))
+                if (cellGlobal.contains(
+                  tester.getRect(find.byWidget(w)).center,
+                ))
+                  w,
+            ];
+            expect(
+              sprites,
+              hasLength(1),
+              reason:
+                  '$difficulty seed $seed ($skinName): exactly the '
+                  'guest cell item renders',
+            );
+            // The full-size claim at the widget level: the sprite's size
+            // param equals production's furnitureSize. (On classic tight
+            // cells the border-inset content box can clip the paint —
+            // pre-existing cropping, unchanged by this issue.)
+            expect(
+              sprites.first.size,
+              closeTo(expectedSizeParam, 0.01),
+              reason:
+                  '$difficulty seed $seed ($skinName): the item under '
+                  'the guest renders at full size (no top-left mini '
+                  'sprite)',
+            );
+            scannedBoards++;
+          }
+        }
+      }
+      expect(scannedBoards, 3 * 2 * 2);
+    },
+    timeout: const Timeout(Duration(minutes: 10)),
+  );
+}
+
+/// Issue 138: the group-run adjacency the deleted painter used — kept
+/// here so the sweep keeps deriving the runs from the case data itself.
+List<List<Pos>> _groupRuns(List<ObjectDef> objects) {
+  final runs = <List<Pos>>[];
+  for (final kind in ObjectKind.values.where((k) => k.canGroup)) {
+    final left = {
+      for (final o in objects)
+        if (o.kind == kind) o.pos,
+    };
+    while (left.isNotEmpty) {
+      final run = <Pos>[left.first];
+      left.remove(run.first);
+      for (var i = 0; i < run.length; i++) {
+        final next = left
+            .where(
+              (c) =>
+                  (c.row - run[i].row).abs() + (c.col - run[i].col).abs() == 1,
+            )
+            .toList();
+        left.removeAll(next);
+        run.addAll(next);
+      }
+      if (run.length > 1) runs.add(run);
+    }
+  }
+  return runs;
+}
+
+bool _touches(Pos a, Pos b) =>
+    (a.row - b.row).abs() + (a.col - b.col).abs() == 1;
+
+/// The first furniture-free non-victim cell OUTSIDE the guest cell's row
+/// and column (the notes-dim probe cell — the occupancy dim must not
+/// already dim it).
+Pos _notedCell(MurderCase c, Pos guestCell) => [
+  for (var row = 0; row < c.gridSize; row++)
+    for (var col = 0; col < c.gridSize; col++)
+      if (c.objects.every((o) => o.pos != (row: row, col: col)) &&
+          (row: row, col: col) != c.victimPos &&
+          row != guestCell.row &&
+          col != guestCell.col)
+        (row: row, col: col),
+].first;
+
+Rect _cellRectPx(Pos pos, int g, double boardSide) => Rect.fromLTWH(
+  pos.col * boardSide / g * 2,
+  pos.row * boardSide / g * 2,
+  boardSide / g * 2,
+  boardSide / g * 2,
+);
+
+Rect _midpointPatchPx(Pos a, Pos b, double cell) {
+  const ratio = 2.0;
+  final midX = ((a.col + b.col + 1) / 2) * cell * ratio;
+  final midY = ((a.row + b.row + 1) / 2) * cell * ratio;
+  // +-3 capture px: tight enough to stay clear of the dash stroke's AA
+  // fringe (the dash inset is 6 capture px past the shared edge), wide
+  // enough to carry a joining-line band (its stroke spans +-2.7 px).
+  return Rect.fromLTWH(midX - 3, midY - 3, 7, 7);
+}
+
+int _dominantColor(Uint8List bytes, Rect px) {
+  final counts = <int, int>{};
+  for (var y = px.top.round(); y < px.bottom.round(); y++) {
+    for (var x = px.left.round(); x < px.right.round(); x++) {
+      final i = (y * _sweepPxWidth + x) * 4;
+      if (bytes[i + 3] < 200) continue;
+      final key = Color.fromARGB(
+        255,
+        bytes[i],
+        bytes[i + 1],
+        bytes[i + 2],
+      ).toARGB32();
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+  }
+  var best = 0;
+  var bestKey = 0;
+  counts.forEach((key, value) {
+    if (value > best) {
+      best = value;
+      bestKey = key;
+    }
+  });
+  return bestKey;
+}
+
+bool _patchMatchesColor(Uint8List bytes, Rect px, int color, {int tol = 30}) {
+  final tr = (color >> 16) & 0xFF;
+  final tg = (color >> 8) & 0xFF;
+  final tb = color & 0xFF;
+  for (var y = px.top.round(); y < px.bottom.round(); y++) {
+    for (var x = px.left.round(); x < px.right.round(); x++) {
+      final i = (y * _sweepPxWidth + x) * 4;
+      if (bytes[i + 3] < 200) continue;
+      if ((bytes[i] - tr).abs() > tol ||
+          (bytes[i + 1] - tg).abs() > tol ||
+          (bytes[i + 2] - tb).abs() > tol) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+int _countDiffering(Uint8List a, Uint8List b, Rect px, {int tol = 6}) {
+  var count = 0;
+  for (var y = px.top.round(); y < px.bottom.round(); y++) {
+    for (var x = px.left.round(); x < px.right.round(); x++) {
+      final i = (y * _sweepPxWidth + x) * 4;
+      if ((a[i] - b[i]).abs() > tol ||
+          (a[i + 1] - b[i + 1]).abs() > tol ||
+          (a[i + 2] - b[i + 2]).abs() > tol ||
+          (a[i + 3] - b[i + 3]).abs() > tol) {
+        count++;
+      }
+    }
+  }
+  return count;
+}
+
+const int _sweepPxWidth = 640;
+
+Future<void> _pumpBoard(
+  WidgetTester tester,
+  MurderCase caseData, {
+  SkinTokens? tokens,
+  Map<String, Pos> placed = const {},
+  Map<String, Set<Pos>> notes = const {},
+  required double boardSide,
+}) async {
+  tester.view.physicalSize = Size(boardSide, 569);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+
+  Widget board() => RepaintBoundary(
+    key: const Key('sweep_board_capture'),
+    child: BoardView(
+      murderCase: caseData,
+      placed: placed,
+      xMarks: const {},
+      notes: notes,
+      selectedSuspectId: null,
+      onCellTap: (_) {},
+      onCellDrag: (_) {},
+    ),
+  );
+
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: MediaQuery(
+        data: const MediaQueryData(),
+        child: Scaffold(
+          body: Center(
+            child: tokens == null
+                ? board()
+                : SkinScope(tokens: tokens, child: board()),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  // Let the asset sprites decode on the real event loop before capturing.
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 300)),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<Uint8List> _captureBoard(WidgetTester tester) async {
+  late Uint8List bytes;
+  await tester.runAsync(() async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const Key('sweep_board_capture')),
+    );
+    final image = await boundary.toImage(pixelRatio: 2.0);
+    bytes = Uint8List.fromList(
+      (await image.toByteData())!.buffer.asUint8List(),
+    );
+    image.dispose();
+  });
+  return bytes;
 }
