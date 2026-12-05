@@ -5,6 +5,7 @@ import 'package:murdoku/domain/game_logic.dart' show Tool, boardSolved;
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/state/case_pool.dart';
+import 'package:murdoku/state/clock.dart';
 import 'package:murdoku/state/game_controller.dart';
 import 'package:murdoku/state/providers.dart';
 import 'package:murdoku/storage/prefs_repository.dart';
@@ -28,10 +29,15 @@ List<Pos> noteCells(CaseData c, [int count = 3]) => [
 /// A deterministic easy case: same call the controller makes internally.
 final CaseData fixedCase = generateCase(difficulty: Difficulty.easy, seed: 3);
 
-Future<ProviderContainer> makeContainer() async {
+Future<ProviderContainer> makeContainer({DateTime Function()? clock}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  return ProviderContainer(overrides: seededOverrides(prefs));
+  return ProviderContainer(
+    overrides: [
+      ...seededOverrides(prefs),
+      if (clock != null) clockProvider.overrideWithValue(clock),
+    ],
+  );
 }
 
 /// Unpinned container (no forcedSeed): exercises the real pool path with a
@@ -1034,6 +1040,329 @@ void main() {
 
       await pumpEventQueue();
       expect(repo.loadCasePool().byDifficulty[Difficulty.easy], hasLength(10));
+    });
+  });
+
+  group('game history recording (issue 135)', () {
+    /// The pinned clock the container overrides [clockProvider] with.
+    final pinnedNow = DateTime.utc(2026, 12, 5, 10, 30);
+
+    /// Total archived entries across all difficulties.
+    int totalEntries(GameHistory h) =>
+        h.byDifficulty.values.fold(0, (n, list) => n + list.length);
+
+    test(
+      'a win archives exactly one finished entry with the solved board',
+      () async {
+        final container = await makeContainer(clock: () => pinnedNow);
+        addTearDown(container.dispose);
+        final repo = container.read(prefsRepositoryProvider);
+        final notifier = container.read(gameControllerProvider.notifier);
+
+        notifier.startNewCase(Difficulty.easy, seed: 3);
+        notifier.accuse(fixedCase.murdererId);
+        await Future<void>.delayed(Duration.zero);
+
+        final history = repo.loadHistory();
+        expect(totalEntries(history), 1);
+        final entry = history.byDifficulty[Difficulty.easy]!.single;
+        expect(entry.finished, isTrue);
+        expect(entry.endedAtUtc, pinnedNow.toIso8601String());
+        expect(entry.game.caseData, fixedCase);
+        expect(entry.game.board.placed, fixedCase.solution);
+      },
+    );
+
+    test(
+      'revealSolution archives one not-finished solution-filled entry',
+      () async {
+        final container = await makeContainer(clock: () => pinnedNow);
+        addTearDown(container.dispose);
+        final repo = container.read(prefsRepositoryProvider);
+        final notifier = container.read(gameControllerProvider.notifier);
+
+        notifier.startNewCase(Difficulty.easy, seed: 3);
+        notifier.revealSolution();
+        await Future<void>.delayed(Duration.zero);
+
+        final history = repo.loadHistory();
+        expect(totalEntries(history), 1);
+        final entry = history.byDifficulty[Difficulty.easy]!.single;
+        expect(entry.finished, isFalse);
+        expect(entry.game.board.placed, fixedCase.solution);
+      },
+    );
+
+    test(
+      'quit archives one not-finished entry with the board as left',
+      () async {
+        final container = await makeContainer(clock: () => pinnedNow);
+        addTearDown(container.dispose);
+        final repo = container.read(prefsRepositoryProvider);
+        final notifier = container.read(gameControllerProvider.notifier);
+
+        notifier.startNewCase(Difficulty.easy, seed: 3);
+        notifier.setTool(Tool.markX);
+        notifier.tapCell(p(4, 0));
+        notifier.quit();
+        await Future<void>.delayed(Duration.zero);
+
+        final history = repo.loadHistory();
+        expect(totalEntries(history), 1);
+        final entry = history.byDifficulty[Difficulty.easy]!.single;
+        expect(entry.finished, isFalse);
+        expect(entry.game.board.xMarks, {p(4, 0)});
+        expect(entry.game.board.placed, isEmpty);
+      },
+    );
+
+    test('a new case replacing a playing game archives exactly one entry '
+        'as left', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      notifier.selectSuspect('s0');
+      notifier.tapCell(fixedCase.solution['s0']!);
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      await Future<void>.delayed(Duration.zero);
+
+      final history = repo.loadHistory();
+      expect(totalEntries(history), 1);
+      final entry = history.byDifficulty[Difficulty.easy]!.single;
+      expect(entry.finished, isFalse);
+      expect(entry.game.board.placed, {'s0': fixedCase.solution['s0']});
+    });
+
+    test('the daily case replacing a playing game archives exactly one '
+        'entry as left', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      notifier.selectSuspect('s0');
+      notifier.tapCell(fixedCase.solution['s0']!);
+      notifier.startDaily('2026-12-05');
+      await Future<void>.delayed(Duration.zero);
+
+      final history = repo.loadHistory();
+      expect(totalEntries(history), 1);
+      final entry = history.byDifficulty[Difficulty.easy]!.single;
+      expect(entry.finished, isFalse);
+      expect(entry.game.board.placed, {'s0': fixedCase.solution['s0']});
+    });
+
+    test('a new case replacing only a stored save archives it once', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+      final stored = SavedGame(
+        caseData: fixedCase,
+        isDaily: false,
+        dailyDate: '',
+        board: BoardSnapshot(
+          placed: {'s1': fixedCase.solution['s1']!},
+          xMarks: {p(4, 0)},
+          elapsed: const Duration(seconds: 30),
+          hintsUsed: 0,
+          wrongAccusations: 0,
+          eliminatedSuspects: {},
+          notes: {},
+        ),
+      );
+      await repo.saveActiveGame(stored);
+      expect(container.read(gameControllerProvider), isNull);
+
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      await Future<void>.delayed(Duration.zero);
+
+      final history = repo.loadHistory();
+      expect(totalEntries(history), 1);
+      final entry = history.byDifficulty[Difficulty.easy]!.single;
+      expect(entry.finished, isFalse);
+      expect(entry.game, stored);
+    });
+
+    test(
+      'the daily case replacing only a stored save archives it once',
+      () async {
+        final container = await makeContainer(clock: () => pinnedNow);
+        addTearDown(container.dispose);
+        final repo = container.read(prefsRepositoryProvider);
+        final notifier = container.read(gameControllerProvider.notifier);
+        final stored = SavedGame(
+          caseData: fixedCase,
+          isDaily: true,
+          dailyDate: '2026-12-04',
+          board: BoardSnapshot(
+            placed: {},
+            xMarks: {},
+            elapsed: Duration.zero,
+            hintsUsed: 0,
+            wrongAccusations: 0,
+            eliminatedSuspects: {},
+            notes: {},
+          ),
+        );
+        await repo.saveActiveGame(stored);
+        expect(container.read(gameControllerProvider), isNull);
+
+        notifier.startDaily('2026-12-05');
+        await Future<void>.delayed(Duration.zero);
+
+        final history = repo.loadHistory();
+        expect(totalEntries(history), 1);
+        expect(history.byDifficulty[Difficulty.easy]!.single.game, stored);
+      },
+    );
+
+    test(
+      'a game in play plus a stored save archives exactly one entry',
+      () async {
+        final container = await makeContainer(clock: () => pinnedNow);
+        addTearDown(container.dispose);
+        final repo = container.read(prefsRepositoryProvider);
+        final notifier = container.read(gameControllerProvider.notifier);
+
+        notifier.startNewCase(Difficulty.easy, seed: 3);
+        await Future<void>.delayed(Duration.zero);
+        expect(repo.loadActiveGame(), isNotNull);
+
+        notifier.startNewCase(Difficulty.easy, seed: 3);
+        await Future<void>.delayed(Duration.zero);
+        expect(totalEntries(repo.loadHistory()), 1);
+      },
+    );
+
+    test('starting with nothing to replace archives nothing', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      await Future<void>.delayed(Duration.zero);
+      expect(totalEntries(repo.loadHistory()), 0);
+    });
+
+    test('resuming a game archives nothing', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+      final stored = SavedGame(
+        caseData: fixedCase,
+        isDaily: false,
+        dailyDate: '',
+        board: BoardSnapshot(
+          placed: {'s0': fixedCase.solution['s0']!},
+          xMarks: {},
+          elapsed: const Duration(seconds: 5),
+          hintsUsed: 0,
+          wrongAccusations: 0,
+          eliminatedSuspects: {},
+          notes: {},
+        ),
+      );
+      await repo.saveActiveGame(stored);
+
+      notifier.resume(stored);
+      await Future<void>.delayed(Duration.zero);
+      expect(totalEntries(repo.loadHistory()), 0);
+    });
+
+    test('starting a case after a win archives no second entry', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      notifier.accuse(fixedCase.murdererId);
+      await Future<void>.delayed(Duration.zero);
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(totalEntries(repo.loadHistory()), 1);
+    });
+
+    test('starting a case after a reveal archives no second entry', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      notifier.revealSolution();
+      await Future<void>.delayed(Duration.zero);
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(totalEntries(repo.loadHistory()), 1);
+    });
+
+    test('quitting with no game archives nothing', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+
+      notifier.quit();
+      await Future<void>.delayed(Duration.zero);
+      expect(totalEntries(repo.loadHistory()), 0);
+    });
+
+    test('quitting after a win (the review-screen exit) archives no second '
+        'entry', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      notifier.accuse(fixedCase.murdererId);
+      await Future<void>.delayed(Duration.zero);
+      notifier.quit();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(totalEntries(repo.loadHistory()), 1);
+    });
+
+    test('a stored save that does not parse is not archived', () async {
+      final container = await makeContainer(clock: () => pinnedNow);
+      addTearDown(container.dispose);
+      final repo = container.read(prefsRepositoryProvider);
+      final notifier = container.read(gameControllerProvider.notifier);
+      await repo.saveActiveGame(
+        SavedGame(
+          caseData: fixedCase,
+          isDaily: false,
+          dailyDate: '',
+          board: BoardSnapshot(
+            placed: {},
+            xMarks: {},
+            elapsed: Duration.zero,
+            hintsUsed: 0,
+            wrongAccusations: 0,
+            eliminatedSuspects: {},
+            notes: {},
+          ),
+        ),
+      );
+
+      // Corrupt the stored envelope behind the repository's back.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('murdoku.activeGame', '{"v": 99, "caseData": {}}');
+      expect(container.read(gameControllerProvider), isNull);
+
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      await Future<void>.delayed(Duration.zero);
+      expect(totalEntries(repo.loadHistory()), 0);
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:murdoku/core/format.dart';
@@ -35,6 +36,9 @@ class StatsScreen extends ConsumerWidget {
               child: ListTile(
                 title: Text(_difficultyLabel(l10n, difficulty)),
                 subtitle: _statSubtitle(l10n, stats, difficulty),
+                trailing: const Icon(Icons.chevron_right),
+                // Issue 135: the row opens that difficulty's game history.
+                onTap: () => context.push('/history/${difficulty.name}'),
               ),
             ),
           Card(

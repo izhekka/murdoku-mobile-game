@@ -749,7 +749,7 @@ abstract class AppLocalizations {
   /// No description provided for @resetConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'This clears saves, statistics and the daily streak. Your settings are kept.'**
+  /// **'This clears saves, the game history, statistics and the daily streak. Your settings are kept.'**
   String get resetConfirmBody;
 
   /// No description provided for @progressReset.
@@ -757,6 +757,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Progress reset.'**
   String get progressReset;
+
+  /// No description provided for @historyFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get historyFinished;
+
+  /// No description provided for @historyNotFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Not finished'**
+  String get historyNotFinished;
+
+  /// No description provided for @historyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No games played yet.'**
+  String get historyEmpty;
 
   /// No description provided for @rule1Text.
   ///

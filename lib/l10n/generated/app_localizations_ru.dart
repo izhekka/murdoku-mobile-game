@@ -398,10 +398,19 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get resetConfirmBody =>
-      'Будут удалены сохранения, статистика и серия дней. Настройки сохранятся.';
+      'Будут удалены сохранения, история игр, статистика и серия дней. Настройки сохранятся.';
 
   @override
   String get progressReset => 'Прогресс сброшен.';
+
+  @override
+  String get historyFinished => 'Завершено';
+
+  @override
+  String get historyNotFinished => 'Не завершено';
+
+  @override
+  String get historyEmpty => 'Сыгранных дел пока нет.';
 
   @override
   String get rule1Text =>

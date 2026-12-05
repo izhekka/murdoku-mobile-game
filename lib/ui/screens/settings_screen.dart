@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:murdoku/l10n/generated/app_localizations.dart';
 import 'package:murdoku/state/game_controller.dart';
+import 'package:murdoku/state/history_controller.dart';
 import 'package:murdoku/state/providers.dart';
 import 'package:murdoku/state/settings_controller.dart';
 import 'package:murdoku/state/stats_controller.dart';
@@ -190,9 +191,13 @@ class SettingsScreen extends ConsumerWidget {
       confirmLabel: l10n.resetProgress,
     );
     if (!confirmed || !context.mounted) return;
-    await ref.read(prefsRepositoryProvider).resetProgress();
+    // Quit BEFORE the clear (issue 135): with recording on, a quit after
+    // resetProgress would archive the running game into the freshly
+    // emptied history.
     ref.read(gameControllerProvider.notifier).quit();
+    await ref.read(prefsRepositoryProvider).resetProgress();
     ref.invalidate(statsControllerProvider);
+    ref.invalidate(historyControllerProvider);
     if (context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l10n.progressReset)));

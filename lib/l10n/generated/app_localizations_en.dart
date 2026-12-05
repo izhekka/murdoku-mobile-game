@@ -399,10 +399,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetConfirmBody =>
-      'This clears saves, statistics and the daily streak. Your settings are kept.';
+      'This clears saves, the game history, statistics and the daily streak. Your settings are kept.';
 
   @override
   String get progressReset => 'Progress reset.';
+
+  @override
+  String get historyFinished => 'Finished';
+
+  @override
+  String get historyNotFinished => 'Not finished';
+
+  @override
+  String get historyEmpty => 'No games played yet.';
 
   @override
   String get rule1Text =>

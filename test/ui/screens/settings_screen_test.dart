@@ -9,6 +9,7 @@ import 'package:murdoku/app.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
 import 'package:murdoku/state/game_controller.dart';
+import 'package:murdoku/state/history_controller.dart';
 import 'package:murdoku/state/providers.dart';
 import 'package:murdoku/state/settings_controller.dart';
 import 'package:murdoku/storage/prefs_repository.dart';
@@ -93,6 +94,23 @@ void main() {
     // Settings are kept.
     expect(repo.loadSettings().themeMode, ThemeMode.dark);
     expect(find.text(l10n.progressReset), findsOneWidget);
+  });
+
+  testWidgets('reset with a game in progress ends with an empty history '
+      '(issue 135)', (tester) async {
+    final (container, repo) = await pumpSettings(tester);
+    final l10n = l10nOf(tester);
+    final notifier = container.read(gameControllerProvider.notifier);
+    notifier.startNewCase(Difficulty.easy, seed: 3);
+    await tester.pump();
+
+    await tester.tap(find.text(l10n.resetProgress));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.resetProgress).last);
+    await tester.pumpAndSettle();
+
+    expect(repo.loadHistory(), GameHistory.empty);
+    expect(container.read(historyControllerProvider), GameHistory.empty);
   });
 
   testWidgets('skin picker offers the four localized skins (issue 23)', (

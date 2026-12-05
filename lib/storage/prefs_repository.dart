@@ -352,6 +352,129 @@ class DailyCaseCache {
   }
 }
 
+/// One archived game (issue 135): a unique id (one more than the highest
+/// stored id — not a timestamp, tests pin the clock), the UTC instant the
+/// game ended or was left, the finished flag, and the whole [SavedGame]
+/// payload. ADR 0022.
+class HistoryEntry {
+  const HistoryEntry({
+    required this.id,
+    required this.endedAtUtc,
+    required this.finished,
+    required this.game,
+  });
+
+  final int id;
+
+  /// ISO-8601 UTC string from `clockProvider`; the shown date is the local
+  /// calendar date of this instant.
+  final String endedAtUtc;
+  final bool finished;
+  final SavedGame game;
+
+  Map<String, Object?> toJson() => {
+    'v': 1,
+    'id': id,
+    'endedAtUtc': endedAtUtc,
+    'finished': finished,
+    'game': game.toJson(),
+  };
+
+  /// Returns null for unknown versions or malformed payloads — the store
+  /// skips such entries instead of crashing.
+  static HistoryEntry? tryFromJson(Map<String, Object?> json) {
+    try {
+      return _tryParse(json);
+    } on Object catch (e) {
+      debugPrint('HistoryEntry parse failed: $e');
+      return null;
+    }
+  }
+
+  static HistoryEntry? _tryParse(Map<String, Object?> json) {
+    if (json['v'] != 1) return null;
+    // Field casts throw into the [tryFromJson] guard (the house rule): a
+    // non-int id, non-string timestamp, non-bool flag or non-map game all
+    // degrade to null.
+    final game = SavedGame.tryFromJson(json['game'] as Map<String, Object?>);
+    if (game == null) return null;
+    return HistoryEntry(
+      id: json['id'] as int,
+      endedAtUtc: json['endedAtUtc'] as String,
+      finished: json['finished'] as bool,
+      game: game,
+    );
+  }
+}
+
+/// The persisted game history (issue 135): per difficulty, ordered oldest
+/// to newest, capped at the latest 50 by the recorder. One versioned key;
+/// absent, corrupt or unknown-version payloads degrade to [empty] (never
+/// crash). Progress content: `resetProgress` clears it.
+class GameHistory {
+  const GameHistory({this.byDifficulty = const {}});
+
+  static const GameHistory empty = GameHistory();
+
+  final Map<Difficulty, List<HistoryEntry>> byDifficulty;
+
+  /// The highest id stored across all difficulties; 0 when empty. The
+  /// recorder assigns maxId + 1 so ids stay unique in the store.
+  int get maxId => byDifficulty.values
+      .expand((entries) => entries)
+      .fold(0, (max, entry) => entry.id > max ? entry.id : max);
+
+  Map<String, Object?> toJson() => {
+    'v': 1,
+    for (final d in Difficulty.values)
+      d.name: (byDifficulty[d] ?? const <HistoryEntry>[])
+          .map((e) => e.toJson())
+          .toList(),
+  };
+
+  /// Returns null for unknown versions or malformed payloads — callers
+  /// treat that as an empty history.
+  static GameHistory? tryFromJson(Map<String, Object?> json) {
+    try {
+      return _tryParse(json);
+    } on Object catch (e) {
+      debugPrint('GameHistory parse failed: $e');
+      return null;
+    }
+  }
+
+  static GameHistory? _tryParse(Map<String, Object?> json) {
+    if (json['v'] != 1) return null;
+    final pools = _poolsOf(json);
+    // An all-empty payload degrades like a malformed one: loadHistory
+    // maps null to GameHistory.empty either way.
+    return pools.isEmpty ? null : GameHistory(byDifficulty: pools);
+  }
+
+  /// Per-difficulty entry lists; a difficulty with no stored list or no
+  /// surviving entries is left out.
+  static Map<Difficulty, List<HistoryEntry>> _poolsOf(
+    Map<String, Object?> json,
+  ) {
+    final pools = <Difficulty, List<HistoryEntry>>{};
+    for (final d in Difficulty.values) {
+      final entries = _entriesOf(json[d.name]);
+      if (entries != null && entries.isNotEmpty) pools[d] = entries;
+    }
+    return pools;
+  }
+
+  /// The parsed entries of one difficulty's stored list; null when the
+  /// key is absent. Malformed entries are dropped.
+  static List<HistoryEntry>? _entriesOf(Object? raw) {
+    if (raw == null) return null;
+    return [
+      for (final entry in raw as List<Object?>)
+        ?HistoryEntry.tryFromJson(entry as Map<String, Object?>),
+    ];
+  }
+}
+
 class PrefsRepository {
   PrefsRepository(this._prefs);
 
@@ -364,6 +487,7 @@ class PrefsRepository {
   static const _tutorialKey = 'murdoku.tutorialSeen';
   static const _casePoolKey = 'murdoku.casePool';
   static const _dailyCaseKey = 'murdoku.dailyCase';
+  static const _historyKey = 'murdoku.history';
 
   Settings loadSettings() {
     final raw = _prefs.getString(_settingsKey);
@@ -395,12 +519,31 @@ class PrefsRepository {
 
   Future<void> clearActiveGame() => _prefs.remove(_activeGameKey);
 
-  /// Clears saves, statistics and the daily streak; settings are kept.
+  /// Clears saves, the game history (issue 135), statistics and the daily
+  /// streak; settings are kept.
   Future<void> resetProgress() async {
     await _prefs.remove(_activeGameKey);
     await _prefs.remove(_statsKey);
     await _prefs.remove(_dailyKey);
+    await _prefs.remove(_historyKey);
   }
+
+  /// The persisted game history; absent, corrupt or unknown-version
+  /// payloads degrade to [GameHistory.empty] (never crash).
+  GameHistory loadHistory() {
+    final raw = _prefs.getString(_historyKey);
+    if (raw == null) return GameHistory.empty;
+    try {
+      return GameHistory.tryFromJson(jsonDecode(raw) as Map<String, Object?>) ??
+          GameHistory.empty;
+    } on Object catch (e) {
+      debugPrint('game history jsonDecode failed: $e');
+      return GameHistory.empty;
+    }
+  }
+
+  Future<void> saveHistory(GameHistory history) =>
+      _prefs.setString(_historyKey, jsonEncode(history.toJson()));
 
   Stats loadStats() {
     final raw = _prefs.getString(_statsKey);

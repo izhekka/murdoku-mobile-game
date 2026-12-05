@@ -529,6 +529,115 @@ void main() {
     });
   });
 
+  group('game history (issue 135)', () {
+    HistoryEntry entry(int id, {bool finished = false}) => HistoryEntry(
+      id: id,
+      endedAtUtc: '2026-12-04T10:0$id:00.000Z',
+      finished: finished,
+      game: fixtureGame(),
+    );
+
+    test('defaults to an empty history on empty storage', () {
+      expect(repo.loadHistory(), GameHistory.empty);
+    });
+
+    test('round-trips one entry per difficulty', () async {
+      final history = GameHistory(
+        byDifficulty: {
+          Difficulty.easy: [entry(1, finished: true)],
+          Difficulty.standard: [entry(2)],
+          Difficulty.hard: [entry(3), entry(4, finished: true)],
+        },
+      );
+      await repo.saveHistory(history);
+      final fresh = PrefsRepository(prefs);
+      final loaded = fresh.loadHistory();
+      expect(loaded.byDifficulty[Difficulty.easy]!.single.id, 1);
+      expect(loaded.byDifficulty[Difficulty.easy]!.single.finished, isTrue);
+      expect(loaded.byDifficulty[Difficulty.easy]!.single.game, fixtureGame());
+      expect(
+        loaded.byDifficulty[Difficulty.easy]!.single.endedAtUtc,
+        '2026-12-04T10:01:00.000Z',
+      );
+      expect(loaded.byDifficulty[Difficulty.standard]!.single.id, 2);
+      expect(loaded.byDifficulty[Difficulty.hard]!.map((e) => e.id), [3, 4]);
+      expect(prefs.getString('murdoku.history'), contains('"v":1'));
+    });
+
+    test('maxId scans every difficulty', () {
+      expect(GameHistory.empty.maxId, 0);
+      final history = GameHistory(
+        byDifficulty: {
+          Difficulty.easy: [entry(3)],
+          Difficulty.hard: [entry(9)],
+        },
+      );
+      expect(history.maxId, 9);
+    });
+
+    test('corrupt payloads degrade to an empty history', () async {
+      const key = 'murdoku.history';
+      await prefs.setString(key, '{not json');
+      expect(repo.loadHistory(), GameHistory.empty);
+      await prefs.setString(key, '[]');
+      expect(repo.loadHistory(), GameHistory.empty);
+      await prefs.setString(key, '{}');
+      expect(repo.loadHistory(), GameHistory.empty);
+    });
+
+    test('unknown schema version degrades to an empty history', () async {
+      await prefs.setString('murdoku.history', '{"v": 99, "easy": []}');
+      expect(repo.loadHistory(), GameHistory.empty);
+    });
+
+    test(
+      'an all-empty known-version payload degrades to an empty history',
+      () async {
+        await prefs.setString(
+          'murdoku.history',
+          '{"v": 1, "easy": [], "standard": [], "hard": []}',
+        );
+        expect(repo.loadHistory(), GameHistory.empty);
+      },
+    );
+
+    test('an entry with a malformed game is skipped, the rest loads', () async {
+      final good = HistoryEntry(
+        id: 5,
+        endedAtUtc: '2026-12-04T10:00:00.000Z',
+        finished: false,
+        game: fixtureGame(),
+      ).toJson();
+      final bad = HistoryEntry(
+        id: 6,
+        endedAtUtc: '2026-12-04T11:00:00.000Z',
+        finished: false,
+        game: fixtureGame(),
+      ).toJson()..['game'] = {'difficulty': 'nope'};
+      await prefs.setString(
+        'murdoku.history',
+        jsonEncode({
+          'v': 1,
+          'easy': [good, bad],
+        }),
+      );
+      final loaded = repo.loadHistory();
+      expect(loaded.byDifficulty[Difficulty.easy]!.single.id, 5);
+    });
+
+    test('resetProgress removes the history key', () async {
+      await repo.saveHistory(
+        GameHistory(
+          byDifficulty: {
+            Difficulty.easy: [entry(1)],
+          },
+        ),
+      );
+      await repo.resetProgress();
+      expect(repo.loadHistory(), GameHistory.empty);
+    });
+  });
+
   test('Stats equality compares counters, maps and lengths (issue 35)', () {
     final a = Stats();
     final b = Stats();

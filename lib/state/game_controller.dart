@@ -8,6 +8,7 @@ import 'package:murdoku/domain/game_logic.dart' show Tool, canPlace;
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/state/case_pool.dart';
+import 'package:murdoku/state/history_controller.dart';
 import 'package:murdoku/state/providers.dart';
 import 'package:murdoku/storage/prefs_repository.dart';
 
@@ -193,6 +194,7 @@ class GameNotifier extends Notifier<GameState?> {
   }
 
   void _start(CaseData c, {required bool isDaily, required String dailyDate}) {
+    _archiveReplacedGame();
     _case = c;
     _placed = {};
     _xMarks = {};
@@ -422,6 +424,7 @@ class GameNotifier extends Notifier<GameState?> {
       _xMarks = {};
       _notes = {};
       state = _compose(phase: GamePhase.won);
+      _archive(finished: true, game: _saveOf());
       unawaited(ref.read(prefsRepositoryProvider).clearActiveGame());
       return true;
     }
@@ -437,10 +440,15 @@ class GameNotifier extends Notifier<GameState?> {
     _xMarks = {};
     _notes = {};
     state = _compose(phase: GamePhase.revealed);
+    _archive(finished: false, game: _saveOf());
     unawaited(ref.read(prefsRepositoryProvider).clearActiveGame());
   }
 
   void quit() {
+    // Archive only while playing: a won/revealed game was archived at its
+    // ending and quitting it must not archive a second entry (issue 135).
+    final save = currentSave();
+    if (save != null) _archive(finished: false, game: save);
     unawaited(ref.read(prefsRepositoryProvider).clearActiveGame());
     state = null;
   }
@@ -463,20 +471,51 @@ class GameNotifier extends Notifier<GameState?> {
   SavedGame? currentSave() {
     final s = _state;
     if (s == null || s.phase != GamePhase.playing) return null;
-    return SavedGame(
-      caseData: _case,
-      isDaily: _isDaily,
-      dailyDate: _dailyDate,
-      board: BoardSnapshot(
-        placed: Map.of(_placed),
-        xMarks: Set.of(_xMarks),
-        elapsed: _elapsed,
-        hintsUsed: _hintsUsed,
-        wrongAccusations: _wrongAccusations,
-        eliminatedSuspects: Set.of(_eliminated),
-        notes: _notesCopyOf(_notes),
-      ),
-    );
+    return _saveOf();
+  }
+
+  /// The notifier's current game as a [SavedGame] payload (the fields the
+  /// winning/revealed compose leaves in place are the archived board).
+  SavedGame _saveOf() => SavedGame(
+    caseData: _case,
+    isDaily: _isDaily,
+    dailyDate: _dailyDate,
+    board: BoardSnapshot(
+      placed: Map.of(_placed),
+      xMarks: Set.of(_xMarks),
+      elapsed: _elapsed,
+      hintsUsed: _hintsUsed,
+      wrongAccusations: _wrongAccusations,
+      eliminatedSuspects: Set.of(_eliminated),
+      notes: _notesCopyOf(_notes),
+    ),
+  );
+
+  /// Archives one game through the history controller (issue 135, ADR
+  /// 0022). [HistoryController.record] is synchronous and fires its own
+  /// persist.
+  void _archive({required bool finished, required SavedGame game}) {
+    ref
+        .read(historyControllerProvider.notifier)
+        .record(
+          difficulty: game.caseData.difficulty,
+          finished: finished,
+          game: game,
+        );
+  }
+
+  /// Archives the game [_start] replaces, before any field reset: the
+  /// controller's game when it is playing, otherwise the stored save (the
+  /// common post-restart path). A stored save that does not parse is not
+  /// archived; nothing to replace adds nothing.
+  void _archiveReplacedGame() {
+    final playing = currentSave();
+    if (playing != null) {
+      _archive(finished: false, game: playing);
+      return;
+    }
+    final stored = ref.read(prefsRepositoryProvider).loadActiveGame();
+    if (stored != null) _archive(finished: false, game: stored);
   }
 
   void _persist() {

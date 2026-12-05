@@ -12,7 +12,9 @@ import 'package:murdoku/ui/widgets/suspect_panel.dart';
 /// Full-loop smoke test on the real app (default locale — Russian):
 /// home → new easy case → place every guest via board taps → auto accuse
 /// prompt → correct accusation → victory dialog → Done stays on the game
-/// screen (issue 132) → back arrow to home → daily case.
+/// screen (issue 132) → back arrow to home → Statistics → the Easy
+/// history list → one "Finished" game → its read-only map → back to home
+/// (issue 135) → daily case.
 ///
 /// Run: `flutter test integration_test/smoke_test.dart -d <device>`
 /// (needs a device/emulator — macOS/iOS builds additionally require Xcode).
@@ -88,6 +90,24 @@ void main() {
     expect(wonState.phase, GamePhase.won);
     expect(find.byKey(const Key('board_view')), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+
+    // Issue 135: the win was archived exactly once — Statistics → the Easy
+    // history list → one "Finished" game → the read-only map → back out to
+    // home (three AppBar pops: game view → list → stats → home).
+    await tester.tap(find.text(l10n.statsTitle));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.difficultyEasy));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.historyFinished), findsOneWidget);
+    await tester.tap(find.text(l10n.historyFinished));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('board_view')), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
     // Daily card leads into a fresh daily case.
