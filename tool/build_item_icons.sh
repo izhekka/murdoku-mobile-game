@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Builds assets/items/<kind>.png from game-icons.net SVGs (CC BY 3.0):
-# downloads the icon, strips its black background path, recolors it, and
-# rasterizes to 256px transparent PNGs via rsvg-convert (brew install librsvg).
+# Builds the classic set's sprites (assets/items/classic/<kind>.png) from
+# game-icons.net SVGs (CC BY 3.0): downloads the icon, strips its black
+# background path, recolors it, and rasterizes to 256px transparent PNGs via
+# rsvg-convert (brew install librsvg). The victim stays at assets/items/
+# (shared by both item sets, issue 137).
 #
 # Run: bash tool/build_item_icons.sh
 set -euo pipefail
@@ -28,19 +30,25 @@ ITEMS=(
   "victim|delapouite/chalk-outline-murder.svg|#F2EEE3"
 )
 
-mkdir -p assets/items
+mkdir -p assets/items/classic
 for item in "${ITEMS[@]}"; do
   kind="${item%%|*}"
   rest="${item#*|}"
   icon="${rest%%|*}"
   color="${rest##*|}"
+  # The victim sprite is shared by both item sets and stays flat.
+  if [ "$kind" = victim ]; then
+    out="assets/items/$kind.png"
+  else
+    out="assets/items/classic/$kind.png"
+  fi
   svg="$WORK/$kind.svg"
   curl -sSf -o "$svg" "$SRC/$icon"
   # Strip the black 512x512 background path, recolor the icon path.
   sed -e 's|<path d="M0 0h512v512H0z"/>||' \
       -e "s|fill=\"#fff\"|fill=\"$color\"|" "$svg" \
-    | rsvg-convert -w 256 -h 256 > "assets/items/$kind.png"
-  echo "built assets/items/$kind.png"
+    | rsvg-convert -w 256 -h 256 > "$out"
+  echo "built $out"
 done
 rm -rf "$WORK"
 echo "done: ${#ITEMS[@]} item sprites"

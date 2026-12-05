@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:murdoku/app.dart';
 import 'package:murdoku/core/format.dart';
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/core/skins.dart';
 import 'package:murdoku/domain/game_logic.dart' show Tool;
 import 'package:murdoku/domain/generator/case_factory.dart';
@@ -17,11 +18,13 @@ import 'package:murdoku/domain/localized_names.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
 import 'package:murdoku/state/game_controller.dart';
+import 'package:murdoku/state/settings_controller.dart';
 import 'package:murdoku/storage/prefs_repository.dart';
 import 'package:murdoku/ui/screens/home_screen.dart';
 import 'package:murdoku/ui/widgets/accuse_sheet.dart';
 import 'package:murdoku/ui/widgets/avatar.dart';
 import 'package:murdoku/ui/widgets/dialogs.dart';
+import 'package:murdoku/ui/widgets/item_sprite.dart';
 import 'package:murdoku/ui/widgets/suspect_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -182,6 +185,33 @@ void expectNameParagraphInFull(
 }
 
 void main() {
+  testWidgets('the game screen scopes its sprites to the case item set '
+      '(issue 137)', (tester) async {
+    await pumpGame(tester, tutorialSeen: true);
+    // Flip the global setting to cozy, then start: the RUNNING case is
+    // generated cozy, and the screen must expose cozy even though a legacy
+    // case started before the flip would stay classic.
+    container
+        .read(settingsControllerProvider.notifier)
+        .setItemSet(ItemSetSetting.cozy);
+    container
+        .read(gameControllerProvider.notifier)
+        .startNewCase(Difficulty.easy, seed: 3);
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(gameControllerProvider)!.caseData.itemSet,
+      ItemSetSetting.cozy,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is ItemSetScope && w.itemSet == ItemSetSetting.cozy,
+      ),
+      findsOneWidget,
+      reason: 'the game screen provides the running case item set',
+    );
+  });
+
   testWidgets('ru library clue sentence wraps without mid-word fragments at '
       'the phone viewport (issue 76, bare text since 89)', (tester) async {
     // Seed re-pinned for the issue-#113 pool change: the seed-10 easy case

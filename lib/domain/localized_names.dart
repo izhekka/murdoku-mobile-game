@@ -76,6 +76,16 @@ const Map<ObjectKind, ObjectNameForm> ruObjectForms = {
     on: 'на стеллаже',
   ),
   ObjectKind.lamp: (nom: 'Лампа', prep: 'с лампой', on: 'на лампе'),
+
+  // Issue 137: the cozy-set substitutes.
+  ObjectKind.bed: (nom: 'Кровать', prep: 'с кроватью', on: 'на кровати'),
+  ObjectKind.mirror: (nom: 'Зеркало', prep: 'с зеркалом', on: 'на зеркале'),
+  ObjectKind.wardrobe: (nom: 'Шкаф', prep: 'со шкафом', on: 'на шкафе'),
+  ObjectKind.candelabrum: (
+    nom: 'Канделябр',
+    prep: 'с канделябром',
+    on: 'на канделябре',
+  ),
 };
 
 const String victimNomRu = 'жертва';

@@ -182,18 +182,20 @@ void main() {
       // generator tag 8 — all three values regenerate); again 2026-12-02 for
       // issue #123 (ADR 0018 compact rooms, tag 12); again 2026-12-03 for issue #129 (tag 15);
       // again 2026-12-04 for issue #98 (hard boards at 9x9, tag 17 — the
-      // hard value).
+      // hard value); again 2026-12-05 for issue 137 (CaseData.toJson gained
+      // the mandated 'itemSet' key — serialization only, generation
+      // byte-identical; all three values regenerate).
       expect(
         digestOf(generateCase(difficulty: Difficulty.easy, seed: 1)),
-        'b79c2f38f32b8374',
+        '449af3d992bdd769',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.hard, seed: 112)),
-        '6f5a18d5ba36cec7',
+        '146713dbe509b096',
       );
       expect(
         digestOf(generateCase(difficulty: Difficulty.standard, seed: 20261119)),
-        '534cd6693988ea1c',
+        '194d93b666bafb1b',
       );
     });
 
@@ -268,7 +270,8 @@ void main() {
       final result = checkGolden(path);
       expect(
         result.drifted.single,
-        'drift easy/1 live=b79c2f38f32b8374 committed=deadbeefdeadbeef',
+        // The live side moves with the golden re-pin (issue 137).
+        'drift easy/1 live=449af3d992bdd769 committed=deadbeefdeadbeef',
       );
       expect(result.ok, isEmpty);
     });

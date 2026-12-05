@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:murdoku/app.dart';
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
 import 'package:murdoku/state/game_controller.dart';
@@ -124,7 +125,16 @@ void main() {
       l10n.skinSticker,
       l10n.skinComic,
     ]) {
-      expect(find.text(label), findsOneWidget, reason: 'segment $label');
+      // Scoped to the skin button: the item-set row (issue 137) may reuse
+      // the "Classic" wording on its own segmented control.
+      expect(
+        find.descendant(
+          of: find.byType(SegmentedButton<SkinSetting>),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+        reason: 'segment $label',
+      );
     }
     // Issue 109: the classic-only caption is gone — the arb entries and the
     // generated getter were removed, so absence is enforced at compile time.
@@ -224,6 +234,29 @@ void main() {
     expect(repo.loadSettings().skin, SkinSetting.comic);
   });
 
+  testWidgets('selecting Cozy updates the item set and persists (issue 137)', (
+    tester,
+  ) async {
+    final (container, repo) = await pumpSettings(tester);
+    final l10n = l10nOf(tester);
+
+    final itemSetButton = find.byType(SegmentedButton<ItemSetSetting>);
+    expect(itemSetButton, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: itemSetButton, matching: find.text(l10n.itemSetCozy)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(settingsControllerProvider).itemSet,
+      ItemSetSetting.cozy,
+    );
+    // A fresh repository over the same prefs proves persistence.
+    final prefs2 = await SharedPreferences.getInstance();
+    expect(PrefsRepository(prefs2).loadSettings().itemSet, ItemSetSetting.cozy);
+    expect(repo.loadSettings().itemSet, ItemSetSetting.cozy);
+  });
+
   testWidgets('skin segment labels stay single-line at the iPhone size '
       '(issue 76)', (tester) async {
     tester.view.physicalSize = const Size(1206, 2622);
@@ -252,7 +285,12 @@ void main() {
       l10n.skinSticker,
       l10n.skinComic,
     ]) {
-      final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byType(SegmentedButton<SkinSetting>),
+          matching: find.text(label),
+        ),
+      );
       expect(
         paragraph.size.height,
         lessThan(28),
@@ -317,7 +355,18 @@ void main() {
       l10n.skinComic,
       l10n.themeDark,
     ]) {
-      final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+      // Any pre-137 segmented control: the loop spans the skin and theme
+      // buttons; the item-set row (issue 137) reuses the "Classic" wording
+      // on its own button and is excluded from this legacy layout check.
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (w) =>
+                w is SegmentedButton && w is! SegmentedButton<ItemSetSetting>,
+          ),
+          matching: find.text(label),
+        ),
+      );
       expect(
         paragraph.size.height,
         lessThan(28),

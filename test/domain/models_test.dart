@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/domain/models.dart';
 
 import '../support/legacy_case_fixture.dart';
@@ -8,9 +9,10 @@ Pos p(int row, int col) => (row: row, col: col);
 /// Hand-written 5x5 fixture covering every [Clue] subtype, positive and
 /// negated. Structurally valid: one guest per row/col/room, victim cell
 /// empty, murderer shares the victim's room.
-CaseData fixture() {
+CaseData fixture({ItemSetSetting itemSet = ItemSetSetting.classic}) {
   Pos p(int row, int col) => (row: row, col: col);
   return CaseData(
+    itemSet: itemSet,
     seed: 42,
     difficulty: Difficulty.easy,
     rooms: [
@@ -171,6 +173,36 @@ void main() {
     final restored = CaseData.fromJson(c.toJson());
     expect(restored, equals(c));
     expect(restored.toJson(), equals(c.toJson()));
+  });
+
+  test(
+    'CaseData carries its item set through a json round-trip (issue 137)',
+    () {
+      final c = fixture(itemSet: ItemSetSetting.cozy);
+      expect(c.itemSet, ItemSetSetting.cozy);
+      expect(c.toJson()['itemSet'], 'cozy');
+      final restored = CaseData.fromJson(c.toJson());
+      expect(restored.itemSet, ItemSetSetting.cozy);
+      expect(restored, equals(c));
+    },
+  );
+
+  test('legacy json without itemSet loads as classic (issue 137)', () {
+    final legacyJson = fixture().toJson()..remove('itemSet');
+    expect(CaseData.fromJson(legacyJson).itemSet, ItemSetSetting.classic);
+  });
+
+  test(
+    'an unknown itemSet name degrades to classic, never throws (issue 137)',
+    () {
+      final garbageJson = fixture().toJson()..['itemSet'] = 'nope';
+      expect(CaseData.fromJson(garbageJson).itemSet, ItemSetSetting.classic);
+    },
+  );
+
+  test('equality distinguishes two cases differing only in itemSet (137)', () {
+    expect(fixture(itemSet: ItemSetSetting.cozy), isNot(equals(fixture())));
+    expect(fixture(), equals(fixture()));
   });
 
   test(

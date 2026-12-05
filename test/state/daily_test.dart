@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:murdoku/app.dart';
+import 'package:murdoku/core/item_sets.dart';
+import 'package:murdoku/domain/generator/case_factory.dart' show generateCase;
+import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
 import 'package:murdoku/state/clock.dart';
 import 'package:murdoku/state/game_controller.dart';
@@ -52,6 +55,39 @@ void main() {
     final second = container.read(gameControllerProvider)!.caseData;
     expect(second.toJson(), equals(first.toJson()));
   });
+
+  test(
+    'an item set switch regenerates the daily and re-tags the pair (137)',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = PrefsRepository(prefs);
+      // A classic daily already stored for today.
+      final classic = generateCase(difficulty: Difficulty.easy, seed: 11);
+      await repo.saveDailyCase(
+        DailyCaseCache(date: '2026-11-19', caseData: classic),
+      );
+      await repo.saveSettings(const Settings(itemSet: ItemSetSetting.cozy));
+      final container = ProviderContainer(overrides: seededOverrides(prefs));
+      addTearDown(container.dispose);
+      final notifier = container.read(gameControllerProvider.notifier);
+
+      notifier.startDaily('2026-11-19');
+      final state = container.read(gameControllerProvider)!;
+      expect(state.caseData.itemSet, ItemSetSetting.cozy);
+      expect(state.caseData, isNot(equals(classic)));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        repo.loadDailyCase(),
+        isNull,
+        reason: 'classic tag no longer loads',
+      );
+      expect(
+        repo.loadDailyCase(itemSet: ItemSetSetting.cozy)!.caseData.itemSet,
+        ItemSetSetting.cozy,
+      );
+    },
+  );
 
   test('a new UTC day regenerates and prunes to the new pair', () async {
     SharedPreferences.setMockInitialValues({});

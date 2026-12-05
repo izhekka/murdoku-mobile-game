@@ -61,53 +61,58 @@ class LegendSheet extends StatelessWidget {
       ],
     );
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l10n.legendTitle,
-              style: Theme.of(context).textTheme.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: SingleChildScrollView(
-                // Issue 112: the split follows the device orientation, not a
-                // width threshold. Inside this sheet a width gate misfires:
-                // Material 3 caps bottom sheets at 640 logical px, and real
-                // safe-area insets shrink the inner width from there — on a
-                // 932-px-wide landscape screen it landed just under the old
-                // 600 gate and the columns stacked (the bare harness measures
-                // 608; only the width-capped host test reproduces it). The
-                // orientation gate is width-independent. Landscape shows the
-                // rooms column left of the items column; portrait keeps the
-                // stacked order.
-                child:
-                    MediaQuery.orientationOf(context) == Orientation.landscape
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: roomsColumn),
-                          const SizedBox(width: 16),
-                          Expanded(child: itemsColumn),
-                        ],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          roomsColumn,
-                          const SizedBox(height: 8),
-                          itemsColumn,
-                        ],
-                      ),
+    // The sheet is a root-navigator route: the game screen's scope cannot
+    // reach it, so it self-scopes from the case's own set (issue 137).
+    return ItemSetScope(
+      itemSet: caseData.itemSet,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.legendTitle,
+                style: Theme.of(context).textTheme.titleLarge,
+                textAlign: TextAlign.center,
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  // Issue 112: the split follows the device orientation, not a
+                  // width threshold. Inside this sheet a width gate misfires:
+                  // Material 3 caps bottom sheets at 640 logical px, and real
+                  // safe-area insets shrink the inner width from there — on a
+                  // 932-px-wide landscape screen it landed just under the old
+                  // 600 gate and the columns stacked (the bare harness measures
+                  // 608; only the width-capped host test reproduces it). The
+                  // orientation gate is width-independent. Landscape shows the
+                  // rooms column left of the items column; portrait keeps the
+                  // stacked order.
+                  child:
+                      MediaQuery.orientationOf(context) == Orientation.landscape
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: roomsColumn),
+                            const SizedBox(width: 16),
+                            Expanded(child: itemsColumn),
+                          ],
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            roomsColumn,
+                            const SizedBox(height: 8),
+                            itemsColumn,
+                          ],
+                        ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -3,11 +3,13 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/domain/generator/case_factory.dart'
     show casePoolGeneratorTag;
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/state/case_pool.dart';
 import 'package:murdoku/state/providers.dart';
+import 'package:murdoku/state/settings_controller.dart';
 import 'package:murdoku/storage/prefs_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -76,6 +78,98 @@ void main() {
     addTearDown(h.container.dispose);
     expect(h.container.read(casePoolControllerProvider), stocked);
   });
+
+  test(
+    'build rejects a pool stored for another item set (issue 137)',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = PrefsRepository(prefs);
+      await repo.saveSettings(const Settings(itemSet: ItemSetSetting.cozy));
+      await repo.saveCasePool(
+        stockedPools(2), // stored with the classic default
+      );
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          casePoolBatchProvider.overrideWithValue(
+            (difficulty, count) async => [],
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      expect(
+        container.read(casePoolControllerProvider),
+        CasePool.empty,
+        reason: 'the envelope carries classic; the active set is cozy',
+      );
+    },
+  );
+
+  test('a live set switch drops the in-memory pool (issue 137)', () async {
+    final h = await makeHarness(stocked: stockedPools(2));
+    addTearDown(h.container.dispose);
+    // Warm build: the classic pool is served.
+    expect(h.container.read(casePoolControllerProvider), stockedPools(2));
+
+    // Flip the set on the LIVE container: the in-memory pool must go —
+    // take() would otherwise serve classic cases under cozy, and a cozy
+    // refill would merge into and re-tag the classic pool.
+    h.container
+        .read(settingsControllerProvider.notifier)
+        .setItemSet(ItemSetSetting.cozy);
+    expect(
+      h.container.read(casePoolControllerProvider),
+      CasePool.empty,
+      reason: 'the pool was built for classic; cozy must start empty',
+    );
+    expect(
+      h.container
+          .read(casePoolControllerProvider.notifier)
+          .take(Difficulty.easy),
+      isNull,
+      reason: 'take never serves a case generated for the other set',
+    );
+  });
+
+  test(
+    'a batch in flight across a set switch never lands (issue 137)',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = PrefsRepository(prefs);
+      final gate = Completer<void>();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          casePoolBatchProvider.overrideWithValue((difficulty, count) async {
+            await gate.future; // hold the classic batch open
+            return [poolCase(difficulty, 5000)];
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Deficient classic pool: home's refill check starts a batch.
+      await repo.saveCasePool(stockedPools(2));
+      unawaited(
+        container.read(casePoolControllerProvider.notifier).maybeRefill(),
+      );
+      await pumpEventQueue();
+
+      // The flip rebuilds the controller (empty cozy pool); the held batch
+      // then completes — its classic cases must be discarded, not merged
+      // into and re-tagged under cozy.
+      container
+          .read(settingsControllerProvider.notifier)
+          .setItemSet(ItemSetSetting.cozy);
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(container.read(casePoolControllerProvider), CasePool.empty);
+      expect(repo.loadCasePool(itemSet: ItemSetSetting.cozy), CasePool.empty);
+    },
+  );
 
   test(
     'take pops a stocked entry, persists the remainder and refills',

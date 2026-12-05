@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:murdoku/app.dart';
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
@@ -15,6 +16,7 @@ import 'package:murdoku/ui/screens/history_game_screen.dart';
 import 'package:murdoku/ui/screens/history_list_screen.dart';
 import 'package:murdoku/ui/screens/stats_screen.dart';
 import 'package:murdoku/ui/widgets/board_view.dart';
+import 'package:murdoku/ui/widgets/item_sprite.dart';
 import 'package:murdoku/ui/widgets/suspect_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -196,6 +198,51 @@ void main() {
     expect(
       find.descendant(of: find.byType(AppBar), matching: find.text(title)),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('the history view scopes its sprites to the stored case set '
+      '(issue 137)', (tester) async {
+    final container = await pumpApp(tester, english: false);
+    final l10n = l10nOf(tester);
+    // A cozy archived game: the view must expose cozy, not the global
+    // setting (classic here).
+    final cozyCase = generateCase(
+      difficulty: Difficulty.easy,
+      seed: 3,
+      itemSet: ItemSetSetting.cozy,
+    );
+    container
+        .read(historyControllerProvider.notifier)
+        .record(
+          difficulty: Difficulty.easy,
+          finished: true,
+          game: SavedGame(
+            caseData: cozyCase,
+            isDaily: false,
+            dailyDate: '',
+            board: BoardSnapshot(
+              placed: {'s0': cozyCase.solution['s0']!},
+              xMarks: {freeCell(cozyCase)},
+              elapsed: const Duration(seconds: 30),
+              hintsUsed: 0,
+              wrongAccusations: 0,
+              eliminatedSuspects: {},
+              notes: {},
+            ),
+          ),
+        );
+    await goTo(tester, '/history/easy');
+    await tester.tap(find.text(l10n.historyFinished));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HistoryGameScreen), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is ItemSetScope && w.itemSet == ItemSetSetting.cozy,
+      ),
+      findsOneWidget,
+      reason: 'the history screen provides the stored case item set',
     );
   });
 

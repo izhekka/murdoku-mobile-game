@@ -389,6 +389,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get skinComic => 'Comic';
 
   @override
+  String get itemSetLabel => 'Item set';
+
+  @override
+  String get itemSetClassic => 'Classic';
+
+  @override
+  String get itemSetCozy => 'Cozy';
+
+  @override
   String get hapticsLabel => 'Haptics';
 
   @override

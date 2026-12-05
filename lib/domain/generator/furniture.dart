@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/domain/models.dart';
 
 /// Issue 128 / ADR 0019: kinds each room name draws from. Names missing here
@@ -61,21 +62,24 @@ const _minFreeLine = 3;
 /// items hugging walls or their own kind, tables seated, rooms themed, and
 /// every row, column and room left walkable. Returns null when a kind cannot
 /// be placed or every kind stands in the victim's room (issue #93) — the
-/// caller drops the attempt.
+/// caller drops the attempt. Draws kinds from the case's item set (issue
+/// 137); the classic list consumes rng identically to the pre-change
+/// enum-order path, so the pins hold untouched.
 List<ObjectDef>? buildFurniture(
   Difficulty difficulty,
   List<RoomDef> rooms,
   Map<String, Pos> solution,
   Pos victimPos,
-  Random rng,
-) {
+  Random rng, {
+  ItemSetSetting itemSet = ItemSetSetting.classic,
+}) {
   final board = _Board(
     difficulty.gridSize,
     rooms,
     solution.values.toSet(),
     victimPos,
   );
-  final steps = _steps(difficulty, rng);
+  final steps = _steps(difficulty, rng, itemSetInfo(itemSet).kinds);
   if (!steps.every((t) => _placeKind(board, t.$1, t.$2, t.$3, rng))) {
     return null;
   }
@@ -86,10 +90,14 @@ List<ObjectDef>? buildFurniture(
 
 /// The placement steps (kind, copies, seat): tables first, then the seats (so
 /// each table finds free neighbours), then the remaining blocking kinds.
-List<(ObjectKind, int, bool)> _steps(Difficulty difficulty, Random rng) {
+List<(ObjectKind, int, bool)> _steps(
+  Difficulty difficulty,
+  Random rng,
+  List<ObjectKind> setKinds,
+) {
   final seatKinds = occupiableKindsList..shuffle(rng);
   final blockingKinds =
-      ObjectKind.values
+      setKinds
           .where(
             (k) => !kindOccupiable(k) && spriteBackedBlockingKinds.contains(k),
           )

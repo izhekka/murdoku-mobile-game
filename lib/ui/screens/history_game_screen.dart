@@ -9,6 +9,7 @@ import 'package:murdoku/state/history_controller.dart';
 import 'package:murdoku/storage/prefs_repository.dart'
     show GameHistory, HistoryEntry;
 import 'package:murdoku/ui/widgets/board_view.dart';
+import 'package:murdoku/ui/widgets/item_sprite.dart' show ItemSetScope;
 import 'package:murdoku/ui/widgets/suspect_panel.dart';
 
 /// Read-only view of one archived game (issue 135): the map and suspects
@@ -87,47 +88,52 @@ Widget _body(HistoryEntry entry) {
     selectedSuspectId: null,
     onSuspectTap: (_) {},
   );
-  return LayoutBuilder(
-    builder: (context, constraints) {
-      if (constraints.maxWidth >= 600) {
+  // The stored case's own item set (issue 137): the archived board renders
+  // the art it was played with, whatever the setting says now.
+  return ItemSetScope(
+    itemSet: game.caseData.itemSet,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 600) {
+          return LayoutBuilder(
+            builder: (context, slot) {
+              final boardSide = math.max(
+                0.0,
+                math.min(slot.maxHeight, slot.maxWidth - _panelMinWidth),
+              );
+              return Row(
+                children: [
+                  SizedBox(
+                    width: boardSide,
+                    child: Align(alignment: Alignment.topLeft, child: board),
+                  ),
+                  Expanded(
+                    child: SizedBox(height: double.infinity, child: panel),
+                  ),
+                ],
+              );
+            },
+          );
+        }
         return LayoutBuilder(
           builder: (context, slot) {
-            final boardSide = math.max(
+            final slotHeight = math.max(
               0.0,
-              math.min(slot.maxHeight, slot.maxWidth - _panelMinWidth),
+              math.min(slot.maxWidth, slot.maxHeight - _panelMinHeight),
             );
-            return Row(
+            return Column(
               children: [
                 SizedBox(
-                  width: boardSide,
-                  child: Align(alignment: Alignment.topLeft, child: board),
+                  height: slotHeight,
+                  child: Align(alignment: Alignment.topCenter, child: board),
                 ),
-                Expanded(
-                  child: SizedBox(height: double.infinity, child: panel),
-                ),
+                Expanded(child: panel),
               ],
             );
           },
         );
-      }
-      return LayoutBuilder(
-        builder: (context, slot) {
-          final slotHeight = math.max(
-            0.0,
-            math.min(slot.maxWidth, slot.maxHeight - _panelMinHeight),
-          );
-          return Column(
-            children: [
-              SizedBox(
-                height: slotHeight,
-                child: Align(alignment: Alignment.topCenter, child: board),
-              ),
-              Expanded(child: panel),
-            ],
-          );
-        },
-      );
-    },
+      },
+    ),
   );
 }
 

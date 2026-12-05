@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/domain/deducer.dart' show deductionChainOrder;
 import 'package:murdoku/domain/game_logic.dart' show Tool, boardSolved;
 import 'package:murdoku/domain/generator/case_factory.dart';
@@ -71,6 +72,28 @@ void main() {
     // so the case equals fixedCase instead of a Random()-fallback case.
     notifier.startNewCase(Difficulty.easy);
     expect(container.read(gameControllerProvider)!.caseData, fixedCase);
+  });
+
+  test('a cozy-set start generates a cozy case (issue 137)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final repo = PrefsRepository(prefs);
+    await repo.saveSettings(const Settings(itemSet: ItemSetSetting.cozy));
+    final container = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(gameControllerProvider.notifier);
+
+    notifier.startNewCase(Difficulty.easy, seed: 3);
+    final state = container.read(gameControllerProvider)!;
+    expect(state.caseData.itemSet, ItemSetSetting.cozy);
+    final allowed = cozySet.kinds.toSet();
+    expect(
+      state.caseData.objects.every((o) => allowed.contains(o.kind)),
+      isTrue,
+      reason: 'a cozy start places only cozy-set kinds',
+    );
   });
 
   test('happy path: place all guests, accuse murderer, save cleared', () async {

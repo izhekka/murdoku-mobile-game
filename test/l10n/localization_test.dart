@@ -113,6 +113,10 @@ const Map<ObjectKind, String> instrumentalForms = {
   ObjectKind.sofa: 'диваном',
   ObjectKind.bookshelf: 'стеллажом',
   ObjectKind.lamp: 'лампой',
+  ObjectKind.bed: 'кроватью',
+  ObjectKind.mirror: 'зеркалом',
+  ObjectKind.wardrobe: 'шкафом',
+  ObjectKind.candelabrum: 'канделябром',
 };
 
 void main() {
@@ -332,6 +336,10 @@ void main() {
       ObjectKind.sofa: 'с диваном',
       ObjectKind.bookshelf: 'со стеллажом',
       ObjectKind.lamp: 'с лампой',
+      ObjectKind.bed: 'с кроватью',
+      ObjectKind.mirror: 'с зеркалом',
+      ObjectKind.wardrobe: 'со шкафом',
+      ObjectKind.candelabrum: 'с канделябром',
     };
     expect(
       prep.keys.toSet(),
@@ -413,6 +421,19 @@ void main() {
           '— не в комнате со стеллажом',
         ),
         ObjectKind.lamp: ('— в комнате с лампой', '— не в комнате с лампой'),
+        ObjectKind.bed: ('— в комнате с кроватью', '— не в комнате с кроватью'),
+        ObjectKind.mirror: (
+          '— в комнате с зеркалом',
+          '— не в комнате с зеркалом',
+        ),
+        ObjectKind.wardrobe: (
+          '— в комнате со шкафом',
+          '— не в комнате со шкафом',
+        ),
+        ObjectKind.candelabrum: (
+          '— в комнате с канделябром',
+          '— не в комнате с канделябром',
+        ),
       };
       expect(
         expected.keys.toSet(),

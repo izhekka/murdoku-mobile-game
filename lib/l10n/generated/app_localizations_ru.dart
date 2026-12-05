@@ -388,6 +388,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get skinComic => 'Комикс';
 
   @override
+  String get itemSetLabel => 'Набор предметов';
+
+  @override
+  String get itemSetClassic => 'Классика';
+
+  @override
+  String get itemSetCozy => 'Уютный';
+
+  @override
   String get hapticsLabel => 'Вибрация';
 
   @override

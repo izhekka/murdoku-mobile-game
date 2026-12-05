@@ -1,0 +1,29 @@
+COZY TOWN ICONS - COMMERCIAL PROJECT LICENSE
+Version 1.1 / 25 October 2026 (scope clarification; existing grants retained)
+Publisher: Mallowmouse Studio (mallow-mouse.itch.io).
+
+Product: Cozy Town Icons, including the supplied SVG/PNG artwork, recipe data, catalogs, browsing/demo files, JavaScript helper, engine adapter source code and generated resources.
+
+1. Permission
+To the extent the publisher holds the relevant rights, you receive a non-exclusive, worldwide permission to use, modify and incorporate the supplied artwork, data and code in unlimited personal and commercial end products, including games, applications, websites, videos and printed works. You may sell and distribute those end products. Attribution is appreciated but is not required.
+
+2. Free download and optional support
+The complete pack is available free through the official product page. No purchase or donation is required for the permissions granted here. Optional support does not change those permissions.
+
+3. Teams and distribution
+You may share source files privately with team members and contractors only as needed to work on your end products. They may not independently reuse or redistribute the assets outside those projects. End products may contain the assets in their ordinary runtime/build form, including formats that are technically extractable, provided the product is not a substitute for this asset collection.
+
+4. Standalone redistribution
+The data and code may be adapted and shipped as part of your end products. This does not grant permission to distribute the pack, its source artwork, data or code as a standalone reusable asset/template/tool library.
+You may not resell, sublicense, upload, give away or repackage the original or modified icons or source files as a standalone asset pack, stock collection, reusable template library or competing source download. Do not claim exclusive ownership or authorship of the unmodified original artwork. No trademark rights or exclusivity are granted.
+
+5. AI-assisted creation
+The artwork was produced with AI-assisted SVG/code construction. This license grants only rights that the publisher can lawfully grant; it does not promise exclusive rights or copyright eligibility for every element. No third-party fonts or stock illustrations are bundled. You are responsible for rights to your own added content.
+
+6. Scope and support
+The files are supplied as described, without a promise of compatibility with every editor or engine. The delivered import helpers and browser example are included as supplied. Custom engine integration services, custom artwork and lifetime-update services require a separate agreement. Report missing/corrupt files or mismatches with the stated contents through comments on the itch.io product page. Do not post payment details or personal data publicly.
+
+7. Applicable mandatory rights
+The files are supplied as-is to the extent permitted by applicable law. Nothing in these terms removes mandatory consumer rights. Applicable marketplace purchase/refund rules and mandatory law continue to apply.
+
+Keep this license and the AI disclosure with internal source copies. They need not be displayed inside your finished product.

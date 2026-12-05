@@ -88,33 +88,39 @@ String digestCase(CaseData c) {
 /// generator tag 17): exactly the 8 hard digests regenerate; every easy and
 /// standard entry re-measured byte-identical (300 seeds per level), no
 /// exhausts.
+/// Re-pinned 2026-12-05 for issue 137 (switchable classic/cozy item sets):
+/// SERIALIZATION ONLY — `CaseData.toJson` gained the mandated `'itemSet'`
+/// key, so every digest regenerates with zero generation drift. Verified:
+/// hashing the same JSON with the `itemSet` key removed reproduces the
+/// pre-137 goldens byte-identically (spot-checked easy/1, /301,
+/// standard/1, /20261119, hard/1 against the pre-pin values), no exhausts.
 const golden = {
-  'easy/1': 'b79c2f38f32b8374',
-  'easy/101': '840ef45a3cfd7abe',
-  'easy/201': '98c881f749daea36',
-  'easy/301': 'db2104dae89c37e4',
-  'easy/11': 'd300c558136734fa',
-  'easy/17': '5a8cc24b848f7271',
-  'easy/23': 'e3c6760cf8b24a9c',
-  'easy/29': 'cf6a4288c36fd754',
-  'standard/1': 'b72a4ed7eb402836',
-  'standard/101': 'd07b64cc4427b7f0',
-  'standard/201': 'dd4473549760c3df',
-  'standard/301': '3a7f3f71a1daf3e2',
-  'standard/11': '8a980f697d44b49d',
-  'standard/211': '33a61e6dec608fe4',
-  'standard/123': '79f38e496080dd03',
-  'standard/129': 'e7f80fce2bbf77fd',
-  'standard/20261119': '534cd6693988ea1c',
-  'standard/20261120': '227ed16aebad6c89',
-  'hard/1': 'b8c9f3a4b3415523',
-  'hard/101': 'c1b0494330f8e3e4',
-  'hard/201': '057ce645b62d7d8a',
-  'hard/301': '654e90111fcf0f7b',
-  'hard/401': '52901c8e71fe386b',
-  'hard/11': '6847e0300b7147b5',
-  'hard/112': '6f5a18d5ba36cec7',
-  'hard/211': '516d97141afba499',
+  'easy/1': '449af3d992bdd769',
+  'easy/101': '7740899956a327f5',
+  'easy/201': '3776184ac107aa85',
+  'easy/301': '9b1eff145a544ac7',
+  'easy/11': '9a919d2ca430a13f',
+  'easy/17': 'bbff2b6fbb698330',
+  'easy/23': '4cb92cef4a61390b',
+  'easy/29': '7c39dab271ac4cd1',
+  'standard/1': '500884434b0e8975',
+  'standard/101': 'f4970cfef0ec4229',
+  'standard/201': '5418fd5c2cfb6c4a',
+  'standard/301': '194093def521b2ed',
+  'standard/11': 'cf72d1b7987d52ce',
+  'standard/211': 'c2c71bff1a44859d',
+  'standard/123': '3bb516570803b670',
+  'standard/129': 'f6b2b76fe8113386',
+  'standard/20261119': '194d93b666bafb1b',
+  'standard/20261120': '01434d488471b28e',
+  'hard/1': 'cd089ae5d9d68a06',
+  'hard/101': 'e12b790e3b307343',
+  'hard/201': '509a3a804ae98819',
+  'hard/301': 'e3a568b60069cc82',
+  'hard/401': '144ea7a477dab412',
+  'hard/11': '7d4a19975ea46548',
+  'hard/112': '146713dbe509b096',
+  'hard/211': '8c63af960241fb46',
 };
 
 void main() {

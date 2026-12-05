@@ -10,6 +10,7 @@ import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/state/case_pool.dart';
 import 'package:murdoku/state/history_controller.dart';
 import 'package:murdoku/state/providers.dart';
+import 'package:murdoku/state/settings_controller.dart';
 import 'package:murdoku/storage/prefs_repository.dart';
 
 enum GamePhase { playing, won, revealed }
@@ -135,10 +136,15 @@ class GameNotifier extends Notifier<GameState?> {
     _refillInBackground();
   }
 
-  /// Today's synchronous start, unchanged (issue 108 pool fallback).
+  /// Today's synchronous start, unchanged (issue 108 pool fallback). The
+  /// case generates for the active item set (issue 137).
   void _startSync(Difficulty difficulty, int seed) {
     _start(
-      generateCaseWithRecovery(difficulty: difficulty, seed: seed),
+      generateCaseWithRecovery(
+        difficulty: difficulty,
+        seed: seed,
+        itemSet: ref.read(settingsControllerProvider).itemSet,
+      ),
       isDaily: false,
       dailyDate: '',
     );
@@ -174,7 +180,8 @@ class GameNotifier extends Notifier<GameState?> {
     Difficulty difficulty = Difficulty.standard,
   }) {
     final repo = ref.read(prefsRepositoryProvider);
-    final cached = repo.loadDailyCase();
+    final itemSet = ref.read(settingsControllerProvider).itemSet;
+    final cached = repo.loadDailyCase(itemSet: itemSet);
     if (cached != null && cached.date == utcDate) {
       _start(cached.caseData, isDaily: true, dailyDate: utcDate);
       return;
@@ -183,13 +190,17 @@ class GameNotifier extends Notifier<GameState?> {
       generateCaseWithRecovery(
         difficulty: difficulty,
         seed: Random().nextInt(1 << 30),
+        itemSet: itemSet,
       ),
       isDaily: true,
       dailyDate: utcDate,
     );
     // Storing the new pair replaces any other day's entry (the prune).
     unawaited(
-      repo.saveDailyCase(DailyCaseCache(date: utcDate, caseData: _case)),
+      repo.saveDailyCase(
+        DailyCaseCache(date: utcDate, caseData: _case),
+        itemSet: itemSet,
+      ),
     );
   }
 

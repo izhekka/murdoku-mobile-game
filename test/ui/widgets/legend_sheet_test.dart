@@ -1,15 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/core/skins.dart';
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/localized_names.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
+import 'package:murdoku/ui/widgets/item_sprite.dart';
 import 'package:murdoku/ui/widgets/legend_sheet.dart';
 
 final CaseData fixture = generateCase(difficulty: Difficulty.easy, seed: 3);
 
-Widget wrap() => MaterialApp(
+Widget wrap([CaseData? caseData]) => MaterialApp(
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   home: Scaffold(
@@ -17,7 +19,9 @@ Widget wrap() => MaterialApp(
       builder: (context) => Center(
         child: IconButton(
           icon: const Icon(Icons.menu_book),
-          onPressed: () => showLegendSheet(context, fixture),
+          // The sheet is a root-navigator route: it self-scopes from the
+          // case's own set (issue 137).
+          onPressed: () => showLegendSheet(context, caseData ?? fixture),
         ),
       ),
     ),
@@ -25,6 +29,28 @@ Widget wrap() => MaterialApp(
 );
 
 void main() {
+  testWidgets('the legend self-scopes to the case item set (issue 137)', (
+    tester,
+  ) async {
+    final cozyCase = generateCase(
+      difficulty: Difficulty.easy,
+      seed: 3,
+      itemSet: ItemSetSetting.cozy,
+    );
+    await tester.pumpWidget(wrap(cozyCase));
+
+    await tester.tap(find.byIcon(Icons.menu_book));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is ItemSetScope && w.itemSet == ItemSetSetting.cozy,
+      ),
+      findsOneWidget,
+      reason: 'the legend provides the case item set to its sprites',
+    );
+  });
+
   testWidgets('legend lists every room with its localized name', (
     tester,
   ) async {

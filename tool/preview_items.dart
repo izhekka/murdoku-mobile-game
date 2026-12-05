@@ -33,7 +33,13 @@ void main() {
   img.fill(canvas, color: img.ColorRgb8(120, 120, 130));
   var i = 0;
   for (final entry in items.entries) {
-    final file = File('assets/items/${entry.key}.png');
+    // The classic set moved into its per-set folder (issue 137); the victim
+    // stays flat (shared by both sets).
+    final file = File(
+      entry.key == 'victim'
+          ? 'assets/items/victim.png'
+          : 'assets/items/classic/${entry.key}.png',
+    );
     if (!file.existsSync()) {
       stderr.writeln('missing: ${file.path}');
       continue;

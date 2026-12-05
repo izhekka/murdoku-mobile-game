@@ -1,0 +1,1 @@
+AI-assisted SVG/code artwork, recipe data, browsing/demo code, import helpers and packaging. Artwork uses rounded vector illustrations with antialiased PNG exports.

@@ -133,7 +133,11 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    # Issue 137: per-set folders are non-recursive in Flutter — listing the
+    # parent alone would silently drop classic/ and cozy/ from the harness.
     - assets/items/
+    - assets/items/classic/
+    - assets/items/cozy/
 EOF
 
 step 120 flutter_version.log flutter --version

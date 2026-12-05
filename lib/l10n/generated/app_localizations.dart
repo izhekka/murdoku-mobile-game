@@ -728,6 +728,24 @@ abstract class AppLocalizations {
   /// **'Comic'**
   String get skinComic;
 
+  /// No description provided for @itemSetLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Item set'**
+  String get itemSetLabel;
+
+  /// No description provided for @itemSetClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic'**
+  String get itemSetClassic;
+
+  /// No description provided for @itemSetCozy.
+  ///
+  /// In en, this message translates to:
+  /// **'Cozy'**
+  String get itemSetCozy;
+
   /// No description provided for @hapticsLabel.
   ///
   /// In en, this message translates to:

@@ -2,6 +2,8 @@
 /// stay testable in isolation.
 library;
 
+import 'package:murdoku/core/item_sets.dart' show ItemSetSetting, ItemSetX;
+
 /// Row/col position on the case grid. JSON-encoded as `[row, col]`.
 typedef Pos = ({int row, int col});
 
@@ -95,6 +97,14 @@ enum ObjectKind {
   sofa,
   bookshelf,
   lamp,
+
+  // Issue 137: the four cozy-pack kinds — appended AFTER lamp so the
+  // current 14-element prefix of `ObjectKind.values` stays stable (the
+  // generator's rng draw order and the easy/standard pins depend on it).
+  bed,
+  mirror,
+  wardrobe,
+  candelabrum,
 }
 
 extension ObjectKindX on ObjectKind {
@@ -209,6 +219,12 @@ const Set<ObjectKind> spriteBackedBlockingKinds = {
   ObjectKind.globe,
   ObjectKind.armor,
   ObjectKind.piano,
+
+  // Issue 137: the cozy-set substitutes block like the rest.
+  ObjectKind.bed,
+  ObjectKind.mirror,
+  ObjectKind.wardrobe,
+  ObjectKind.candelabrum,
 };
 
 /// List form for deterministic shuffling in the factory.
@@ -768,6 +784,7 @@ class CaseData {
     required this.murdererId,
     required this.clues,
     required this.solution,
+    this.itemSet = ItemSetSetting.classic,
     int? gridSize,
   }) : storedGridSize = gridSize ?? _deriveFromRooms;
 
@@ -785,6 +802,11 @@ class CaseData {
   final String murdererId;
   final List<Clue> clues;
   final Map<String, Pos> solution; // suspectId -> pos
+
+  /// The item-art set the case was generated with (issue 137): every render
+  /// site (board, legend, history) draws the case's own set, whatever the
+  /// global setting says now. Legacy payloads default to classic.
+  final ItemSetSetting itemSet;
 
   /// Stored board size (issue #118). Room count no longer implies it: a
   /// 7×7 case may carry 4–5 rooms. Pre-#118 saves and hand-built cases
@@ -922,6 +944,7 @@ class CaseData {
       _listsEqual(other.suspects, suspects),
       other.victimPos == victimPos,
       other.murdererId == murdererId,
+      other.itemSet == itemSet,
       _listsEqual(other.clues, clues),
       _mapsEqual(other.solution, solution),
     ]);
@@ -937,6 +960,7 @@ class CaseData {
     Object.hashAll(suspects),
     victimPos,
     murdererId,
+    itemSet,
     Object.hashAll(clues),
     Object.hashAllUnordered(
       solution.entries.map((e) => Object.hash(e.key, e.value)).toList(),
@@ -952,6 +976,7 @@ class CaseData {
     'suspects': suspects.map((s) => s.toJson()).toList(),
     'victimPos': posToJson(victimPos),
     'murdererId': murdererId,
+    'itemSet': itemSet.name,
     'clues': clues.map((c) => c.toJson()).toList(),
     'solution': solution.map((k, v) => MapEntry(k, posToJson(v))),
   };
@@ -971,6 +996,9 @@ class CaseData {
         .toList(),
     victimPos: posFromJson(json['victimPos'] as List),
     murdererId: json['murdererId'] as String,
+    // Legacy saves predate the field (issue 137): absent or unknown names
+    // degrade to classic, never throw.
+    itemSet: ItemSetX.fromName(json['itemSet'] as String?),
     clues: (json['clues'] as List)
         .map((c) => _clueFromJson(c as Map<String, Object?>))
         .toList(),

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/domain/generator/case_factory.dart'
     show casePoolGeneratorTag;
 import 'package:murdoku/domain/models.dart';
@@ -137,6 +138,26 @@ void main() {
     await repo.saveSettings(const Settings(skin: SkinSetting.candy));
     expect(repo.loadSettings(), const Settings(skin: SkinSetting.candy));
     expect(prefs.getString('murdoku.settings'), contains('"skin":"candy"'));
+  });
+
+  test('item set defaults to classic and round-trips (issue 137)', () async {
+    expect(repo.loadSettings().itemSet, ItemSetSetting.classic);
+    await repo.saveSettings(const Settings(itemSet: ItemSetSetting.cozy));
+    expect(repo.loadSettings(), const Settings(itemSet: ItemSetSetting.cozy));
+    expect(prefs.getString('murdoku.settings'), contains('"itemSet":"cozy"'));
+  });
+
+  test('settings json without a known itemSet loads classic (issue 137)', () {
+    // Hand-written legacy payload: pre-137 writes carry no 'itemSet' key;
+    // an unknown name must degrade, never throw.
+    prefs.setString(
+      'murdoku.settings',
+      '{"themeMode":"dark","haptics":false,"language":"russian",'
+          '"skin":"candy","itemSet":"nope"}',
+    );
+    final s = repo.loadSettings();
+    expect(s.itemSet, ItemSetSetting.classic);
+    expect(s.skin, SkinSetting.candy);
   });
 
   test(
@@ -435,6 +456,46 @@ void main() {
       expect(a, b);
       expect(a.hashCode, b.hashCode);
     });
+
+    test(
+      'an envelope stored for a foreign item set is rejected (issue 137)',
+      () async {
+        final pool = CasePool(
+          byDifficulty: {
+            Difficulty.easy: [fixtureCase()],
+          },
+        );
+        await repo.saveCasePool(pool);
+        // The classic default matches a legacy envelope with no 'set' key.
+        expect(repo.loadCasePool(), pool);
+        expect(repo.loadCasePool(itemSet: ItemSetSetting.cozy), CasePool.empty);
+
+        await repo.saveCasePool(pool, itemSet: ItemSetSetting.cozy);
+        expect(prefs.getString('murdoku.casePool'), contains('"set":"cozy"'));
+        expect(repo.loadCasePool(itemSet: ItemSetSetting.cozy), pool);
+        expect(repo.loadCasePool(), CasePool.empty);
+      },
+    );
+
+    test(
+      'a legacy pool envelope without the set key loads classic (137)',
+      () async {
+        final c = fixtureCase();
+        await prefs.setString(
+          'murdoku.casePool',
+          '{"v":1,"gen":$casePoolGeneratorTag,'
+              '"easy":[${jsonEncode(c.toJson())}]}',
+        );
+        expect(
+          repo.loadCasePool(),
+          CasePool(
+            byDifficulty: {
+              Difficulty.easy: [c],
+            },
+          ),
+        );
+      },
+    );
   });
 
   group('daily case cache (issue 136)', () {
@@ -454,6 +515,41 @@ void main() {
       expect(raw, contains('"gen":$casePoolGeneratorTag'));
       expect(raw, contains('"date":"2026-11-19"'));
     });
+
+    test(
+      'an envelope stored for a foreign item set is rejected (issue 137)',
+      () async {
+        final cached = DailyCaseCache(
+          date: '2026-11-19',
+          caseData: fixtureCase(),
+        );
+        await repo.saveDailyCase(cached);
+        // The classic default matches a legacy envelope with no 'set' key.
+        expect(repo.loadDailyCase(), cached);
+        expect(repo.loadDailyCase(itemSet: ItemSetSetting.cozy), isNull);
+
+        await repo.saveDailyCase(cached, itemSet: ItemSetSetting.cozy);
+        expect(prefs.getString('murdoku.dailyCase'), contains('"set":"cozy"'));
+        expect(repo.loadDailyCase(itemSet: ItemSetSetting.cozy), cached);
+        expect(repo.loadDailyCase(), isNull);
+      },
+    );
+
+    test(
+      'a legacy daily envelope without the set key loads classic (137)',
+      () async {
+        final c = fixtureCase();
+        await prefs.setString(
+          'murdoku.dailyCase',
+          '{"v":1,"gen":$casePoolGeneratorTag,"date":"2026-11-19",'
+              '"caseData":${jsonEncode(c.toJson())}}',
+        );
+        expect(
+          repo.loadDailyCase(),
+          DailyCaseCache(date: '2026-11-19', caseData: c),
+        );
+      },
+    );
 
     test('corrupt payloads degrade to null', () async {
       const key = 'murdoku.dailyCase';

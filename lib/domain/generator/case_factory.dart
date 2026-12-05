@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/domain/deducer.dart';
 import 'package:murdoku/domain/generator/furniture.dart';
 import 'package:murdoku/domain/generator/rooms.dart';
@@ -197,6 +198,7 @@ CaseData generateCase({
   required Difficulty difficulty,
   required int seed,
   int maxWiden = 3,
+  ItemSetSetting itemSet = ItemSetSetting.classic,
 }) {
   for (var widen = 0; widen <= maxWiden; widen++) {
     for (var i = 0; i < _budgetFor(difficulty); i++) {
@@ -204,6 +206,7 @@ CaseData generateCase({
         difficulty,
         attemptSeedFor(difficulty, seed, widen, i),
         widen,
+        itemSet,
       );
       if (attempt != null) return attempt;
     }
@@ -237,6 +240,7 @@ CaseData generateCaseWithRecovery({
   required int seed,
   int recoveryWindows = _recoveredWindows,
   int maxWiden = 3,
+  ItemSetSetting itemSet = ItemSetSetting.classic,
 }) {
   StateError? exhausted;
   for (var window = 0; window <= max(0, recoveryWindows); window++) {
@@ -246,6 +250,7 @@ CaseData generateCaseWithRecovery({
         difficulty: difficulty,
         seed: attemptSeed,
         maxWiden: maxWiden,
+        itemSet: itemSet,
       );
     } on StateError catch (e) {
       exhausted ??= e; // keep the first error: the requested-seed message
@@ -318,12 +323,17 @@ class _Prepared {
   final List<ObjectDef> objects;
 }
 
-CaseData? _attempt(Difficulty difficulty, int seed, int widen) {
+CaseData? _attempt(
+  Difficulty difficulty,
+  int seed,
+  int widen,
+  ItemSetSetting itemSet,
+) {
   // One rng stream per attempt: _prepare consumes it for the layout, the
   // clue pipeline continues on the same stream — exactly like the original
   // inline flow (pinned by the golden-digest test).
   final rng = Random(seed);
-  final prep = _prepare(difficulty, widen, rng);
+  final prep = _prepare(difficulty, widen, rng, itemSet);
   if (prep == null) return null;
   final clues = _buildClueSet(difficulty, prep, widen, rng);
   if (clues == null) return null;
@@ -348,6 +358,7 @@ CaseData? _attempt(Difficulty difficulty, int seed, int widen) {
     seed: seed,
     difficulty: difficulty,
     gridSize: difficulty.gridSize,
+    itemSet: itemSet,
     rooms: prep.rooms,
     objects: prep.objects,
     suspects: prep.suspects,
@@ -362,7 +373,12 @@ CaseData? _attempt(Difficulty difficulty, int seed, int widen) {
 /// victim and furniture. The rng call order is part of the deterministic
 /// contract — every shuffle below happens exactly where it did before
 /// (issue 35 decomposition; pinned by the golden-digest test).
-_Prepared? _prepare(Difficulty difficulty, int widen, Random rng) {
+_Prepared? _prepare(
+  Difficulty difficulty,
+  int widen,
+  Random rng,
+  ItemSetSetting itemSet,
+) {
   final g = difficulty.gridSize;
 
   // 1. rooms with themed names; suspects with themed names. The room count
@@ -398,7 +414,14 @@ _Prepared? _prepare(Difficulty difficulty, int widen, Random rng) {
   // guests (a guest on a chair); blocking items only on empty cells — the
   // solution itself never uses one, so the chain gate is unaffected.
   // Never on the victim cell, at most one item per cell.
-  final objects = buildFurniture(difficulty, rooms, solution, victimPos, rng);
+  final objects = buildFurniture(
+    difficulty,
+    rooms,
+    solution,
+    victimPos,
+    rng,
+    itemSet: itemSet,
+  );
   if (objects == null) return null;
 
   return _Prepared(

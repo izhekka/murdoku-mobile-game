@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/core/skins.dart';
 import 'package:murdoku/core/theme.dart';
 import 'package:murdoku/domain/models.dart';
@@ -156,6 +157,18 @@ List<(_Setup, String)> _configurations() {
 }
 
 void main() {
+  test('itemAssetPath resolves the per-set folder (issue 137)', () {
+    expect(itemAssetPath(ObjectKind.piano), 'assets/items/classic/piano.png');
+    expect(
+      itemAssetPath(ObjectKind.plant, ItemSetSetting.cozy),
+      'assets/items/cozy/plant.png',
+    );
+    expect(
+      itemAssetPath(ObjectKind.bed, ItemSetSetting.cozy),
+      'assets/items/cozy/bed.png',
+    );
+  });
+
   for (final ((tokens, theme, ink, backdrop), label) in _configurations()) {
     testWidgets('ItemSprite recolors to $label (issue 100)', (tester) async {
       tester.view.physicalSize = const Size(300, 300);
@@ -251,4 +264,84 @@ void main() {
       );
     });
   }
+
+  testWidgets('ItemSprite renders a cozy kind untinted (issue 137)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(300, 300);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // plant.png's dominant opaque art family, measured from the copied
+    // asset (dusty rose #CC9690, ~13% of the canvas; the cozy art carries
+    // no pure-black pixels, so a candy-ink #000000 hit proves a tint).
+    const cozyArt = 0xFFCC9690;
+    const backdrop = Color(0xFFFFFFFF);
+
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _captureKey,
+        child: MaterialApp(
+          theme: _candyTheme,
+          builder: (context, child) =>
+              SkinScope(tokens: candyTokens, child: child!),
+          home: Scaffold(
+            body: ColoredBox(
+              color: backdrop,
+              child: Center(
+                child: ItemSetScope(
+                  itemSet: ItemSetSetting.cozy,
+                  child: ItemSprite(kind: ObjectKind.plant, size: 100),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+
+    Uint8List bytes = Uint8List(0);
+    var pixels = 0;
+    await tester.runAsync(() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(_captureKey),
+      );
+      final image = await boundary.toImage(pixelRatio: 2.0);
+      pixels = image.width * image.height;
+      bytes = Uint8List.fromList(
+        (await image.toByteData())!.buffer.asUint8List(),
+      );
+      image.dispose();
+    });
+
+    // 1. The art renders in its own full color — no ink recolor.
+    final art = countMatches(bytes, cozyArt, tol: 6);
+    expect(
+      art,
+      greaterThan(2000),
+      reason:
+          'only $art pixels render the cozy art family — the sprite '
+          'was recolored, missing, or fell back to the icon',
+    );
+
+    // 2. Zero candy-ink pixels: the tintable flag gated the srcATop off.
+    final inked = countMatches(bytes, candyTokens.spriteInk.toARGB32());
+    expect(
+      inked,
+      0,
+      reason:
+          '$inked pixels render spriteInk — the cozy sprite was tinted '
+          'despite tintable: false',
+    );
+
+    // 3. The silhouette rendered at scale over the backdrop.
+    final visible = countNotMatches(bytes, backdrop.toARGB32());
+    expect(visible, greaterThan(2000));
+    expect(pixels, greaterThan(0));
+  });
 }

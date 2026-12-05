@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/l10n/generated/app_localizations.dart';
 import 'package:murdoku/state/game_controller.dart';
 import 'package:murdoku/state/history_controller.dart';
@@ -105,6 +106,36 @@ class SettingsScreen extends ConsumerWidget {
                   .setThemeMode(selection.first),
             ),
           ],
+          // Issue 137: the item-art set for newly generated cases; running
+          // cases keep their own set. Same uniform segment treatment as the
+          // skin control (issue 76).
+          Padding(
+            padding: const EdgeInsets.only(left: 16, top: 16, bottom: 8),
+            child: Text(
+              l10n.itemSetLabel,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          SegmentedButton<ItemSetSetting>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+              textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12)),
+            ),
+            segments: [
+              ButtonSegment(
+                value: ItemSetSetting.classic,
+                label: Text(l10n.itemSetClassic),
+              ),
+              ButtonSegment(
+                value: ItemSetSetting.cozy,
+                label: Text(l10n.itemSetCozy),
+              ),
+            ],
+            selected: {settings.itemSet},
+            onSelectionChanged: (selection) => ref
+                .read(settingsControllerProvider.notifier)
+                .setItemSet(selection.first),
+          ),
           // Issue 109: the haptics row replaces the SwitchListTile — the
           // label sits at the section-label left offset in titleMedium and
           // the switch presses against the trailing edge.

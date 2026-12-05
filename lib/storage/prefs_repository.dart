@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/domain/generator/case_factory.dart'
     show casePoolGeneratorTag;
 import 'package:murdoku/domain/models.dart';
@@ -22,6 +23,7 @@ class Settings {
     this.haptics = true,
     this.language = LanguageSetting.russian,
     this.skin = SkinSetting.sticker,
+    this.itemSet = ItemSetSetting.classic,
   });
 
   final ThemeMode themeMode;
@@ -29,22 +31,30 @@ class Settings {
   final LanguageSetting language;
   final SkinSetting skin;
 
+  /// The item-art set for NEWLY generated cases (issue 137); running cases
+  /// keep their own set (`CaseData.itemSet`).
+  final ItemSetSetting itemSet;
+
   @override
   bool operator ==(Object other) =>
       other is Settings &&
-      other.themeMode == themeMode &&
-      other.haptics == haptics &&
-      other.language == language &&
-      other.skin == skin;
+      _allEqual([
+        other.themeMode == themeMode,
+        other.haptics == haptics,
+        other.language == language,
+        other.skin == skin,
+        other.itemSet == itemSet,
+      ]);
 
   @override
-  int get hashCode => Object.hash(themeMode, haptics, language, skin);
+  int get hashCode => Object.hash(themeMode, haptics, language, skin, itemSet);
 
   Map<String, Object?> toJson() => {
     'themeMode': themeMode.name,
     'haptics': haptics,
     'language': language.name,
     'skin': skin.name,
+    'itemSet': itemSet.name,
   };
 
   factory Settings.fromJson(Map<String, Object?> json) => Settings(
@@ -61,6 +71,7 @@ class Settings {
       (s) => s.name == json['skin'],
       orElse: () => SkinSetting.sticker,
     ),
+    itemSet: ItemSetX.fromName(json['itemSet'] as String?),
   );
 }
 
@@ -578,40 +589,63 @@ class PrefsRepository {
   Future<void> saveTutorialSeen(bool seen) =>
       _prefs.setBool(_tutorialKey, seen);
 
-  /// The persisted case pools; absent, corrupt or foreign-tag payloads
-  /// degrade to [CasePool.empty] (never crash).
-  CasePool loadCasePool() {
+  /// The persisted case pools; absent, corrupt, foreign-tag or
+  /// foreign-set payloads degrade to [CasePool.empty] (never crash). The
+  /// envelope is set-scoped (issue 137): a pool generated for one item set
+  /// is never served under another; legacy envelopes without a `'set'`
+  /// key load as [ItemSetSetting.classic].
+  CasePool loadCasePool({ItemSetSetting itemSet = ItemSetSetting.classic}) {
     final raw = _prefs.getString(_casePoolKey);
     if (raw == null) return CasePool.empty;
     try {
-      return CasePool.tryFromJson(jsonDecode(raw) as Map<String, Object?>) ??
-          CasePool.empty;
+      final json = jsonDecode(raw) as Map<String, Object?>;
+      if (_envelopeSetOf(json) != itemSet) return CasePool.empty;
+      return CasePool.tryFromJson(json) ?? CasePool.empty;
     } on Object catch (e) {
       debugPrint('case pool jsonDecode failed: $e');
       return CasePool.empty;
     }
   }
 
-  Future<void> saveCasePool(CasePool pool) =>
-      _prefs.setString(_casePoolKey, jsonEncode(pool.toJson()));
+  Future<void> saveCasePool(
+    CasePool pool, {
+    ItemSetSetting itemSet = ItemSetSetting.classic,
+  }) {
+    final json = pool.toJson()..['set'] = itemSet.name;
+    return _prefs.setString(_casePoolKey, jsonEncode(json));
+  }
 
-  /// The persisted on-demand daily pair; absent, corrupt or foreign-tag
-  /// payloads degrade to null (never crash).
-  DailyCaseCache? loadDailyCase() {
+  /// The persisted on-demand daily pair; absent, corrupt, foreign-tag or
+  /// foreign-set payloads degrade to null (never crash). Set-scoped like
+  /// [loadCasePool] (issue 137).
+  DailyCaseCache? loadDailyCase({
+    ItemSetSetting itemSet = ItemSetSetting.classic,
+  }) {
     final raw = _prefs.getString(_dailyCaseKey);
     if (raw == null) return null;
     try {
-      return DailyCaseCache.tryFromJson(
-        jsonDecode(raw) as Map<String, Object?>,
-      );
+      final json = jsonDecode(raw) as Map<String, Object?>;
+      if (_envelopeSetOf(json) != itemSet) return null;
+      return DailyCaseCache.tryFromJson(json);
     } on Object catch (e) {
       debugPrint('daily case cache jsonDecode failed: $e');
       return null;
     }
   }
 
-  Future<void> saveDailyCase(DailyCaseCache cache) =>
-      _prefs.setString(_dailyCaseKey, jsonEncode(cache.toJson()));
+  Future<void> saveDailyCase(
+    DailyCaseCache cache, {
+    ItemSetSetting itemSet = ItemSetSetting.classic,
+  }) {
+    final json = cache.toJson()..['set'] = itemSet.name;
+    return _prefs.setString(_dailyCaseKey, jsonEncode(json));
+  }
+
+  /// The `'set'` key of a pool/daily envelope; absent (legacy, pre-137
+  /// payloads) means classic. Unknown names degrade to classic like
+  /// everywhere else (issue 137).
+  ItemSetSetting _envelopeSetOf(Map<String, Object?> json) =>
+      ItemSetX.fromName(json['set'] as String?);
 }
 
 /// True when every field-equality check in [checks] holds. The persisted

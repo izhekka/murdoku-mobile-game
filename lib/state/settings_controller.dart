@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
+import 'package:murdoku/core/item_sets.dart';
 import 'package:murdoku/state/providers.dart';
 import 'package:murdoku/storage/prefs_repository.dart';
 
@@ -28,16 +29,41 @@ class SettingsController extends Notifier<Settings> {
     _persist();
   }
 
+  void setItemSet(ItemSetSetting itemSet) {
+    state = _copy(itemSet: itemSet);
+    _persist();
+  }
+
   Settings _copy({
     ThemeMode? themeMode,
     bool? haptics,
     LanguageSetting? language,
     SkinSetting? skin,
-  }) => Settings(
-    themeMode: themeMode ?? state.themeMode,
-    haptics: haptics ?? state.haptics,
-    language: language ?? state.language,
-    skin: skin ?? state.skin,
+    ItemSetSetting? itemSet,
+  }) => _withItemSet(
+    themeMode ?? state.themeMode,
+    haptics ?? state.haptics,
+    language ?? state.language,
+    skin ?? state.skin,
+    itemSet,
+  );
+
+  /// Copy chain hop 2: resolves the item set (issue 137). Splitting the
+  /// nullable fallbacks across hops keeps every member's decision count
+  /// inside the CRAP budget without changing semantics (the issue-35
+  /// CaseData precedent).
+  Settings _withItemSet(
+    ThemeMode themeMode,
+    bool haptics,
+    LanguageSetting language,
+    SkinSetting skin,
+    ItemSetSetting? itemSet,
+  ) => Settings(
+    themeMode: themeMode,
+    haptics: haptics,
+    language: language,
+    skin: skin,
+    itemSet: itemSet ?? state.itemSet,
   );
 
   void _persist() {

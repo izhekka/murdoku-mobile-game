@@ -16,6 +16,7 @@ import 'package:murdoku/state/stats_controller.dart';
 import 'package:murdoku/ui/widgets/accuse_sheet.dart';
 import 'package:murdoku/ui/widgets/board_view.dart';
 import 'package:murdoku/ui/widgets/dialogs.dart';
+import 'package:murdoku/ui/widgets/item_sprite.dart' show ItemSetScope;
 import 'package:murdoku/ui/widgets/legend_sheet.dart';
 import 'package:murdoku/ui/widgets/pause_menu_sheet.dart';
 import 'package:murdoku/ui/widgets/suspect_panel.dart';
@@ -69,139 +70,144 @@ class _GameScreenState extends ConsumerState<GameScreen>
     final difficultyLabel = _difficultyLabel(l10n, state.caseData.difficulty);
     final board = _board(state);
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => _confirmQuit(l10n),
-          tooltip: l10n.quitCase,
+    // The running case's own item set (issue 137) feeds every ItemSprite
+    // below — the case renders its own art even after the setting flips.
+    return ItemSetScope(
+      itemSet: state.caseData.itemSet,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => _confirmQuit(l10n),
+            tooltip: l10n.quitCase,
+          ),
+          title: Semantics(
+            label: l10n.timerSemantics(
+              difficultyLabel,
+              formatDuration(state.elapsed),
+            ),
+            excludeSemantics: true,
+            child: Text('$difficultyLabel · ${formatDuration(state.elapsed)}'),
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.menu_book),
+              tooltip: l10n.legendTitle,
+              onPressed: () => showLegendSheet(context, state.caseData),
+            ),
+            IconButton(
+              icon: const Icon(Icons.pause),
+              tooltip: l10n.pauseMenuTitle,
+              onPressed: () => _showPauseMenu(l10n),
+            ),
+          ],
         ),
-        title: Semantics(
-          label: l10n.timerSemantics(
-            difficultyLabel,
-            formatDuration(state.elapsed),
-          ),
-          excludeSemantics: true,
-          child: Text('$difficultyLabel · ${formatDuration(state.elapsed)}'),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.menu_book),
-            tooltip: l10n.legendTitle,
-            onPressed: () => showLegendSheet(context, state.caseData),
-          ),
-          IconButton(
-            icon: const Icon(Icons.pause),
-            tooltip: l10n.pauseMenuTitle,
-            onPressed: () => _showPauseMenu(l10n),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 600;
-            // Built per branch (review, issue 103): the wide branch hosts it
-            // header-less — building the portrait variant up here would
-            // construct a widget the landscape tree discards every build.
-            final panel = _panel(state, showHeader: !wide);
-            if (wide) {
-              // Issue 107: the toolbar is a vertical strip on the right
-              // edge, OUTSIDE the board slot's LayoutBuilder — the slot's
-              // maxWidth/maxHeight already exclude the strip, so the board
-              // square formula below needs no strip-width constant and the
-              // map grows by the old bottom toolbar's height.
-              return Row(
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 600;
+              // Built per branch (review, issue 103): the wide branch hosts it
+              // header-less — building the portrait variant up here would
+              // construct a widget the landscape tree discards every build.
+              final panel = _panel(state, showHeader: !wide);
+              if (wide) {
+                // Issue 107: the toolbar is a vertical strip on the right
+                // edge, OUTSIDE the board slot's LayoutBuilder — the slot's
+                // maxWidth/maxHeight already exclude the strip, so the board
+                // square formula below needs no strip-width constant and the
+                // map grows by the old bottom toolbar's height.
+                return Row(
+                  children: [
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, slot) {
+                          // Issue 103: the board's square footprint pins to
+                          // the slot's TOP-LEFT edge (issue 109 switched the
+                          // vertical pin from bottom to top: when the slot is
+                          // taller than the square — SE landscape ≈319 vs 295
+                          // — the bottom pin left a dead band ABOVE the map)
+                          // and the suspects panel takes the remaining width
+                          // up to its minimum, header-less. The 8px padding
+                          // stays the seams — no dead band.
+                          final boardSide = math.max(
+                            0.0,
+                            math.min(
+                              slot.maxHeight,
+                              slot.maxWidth - _panelMinWidth,
+                            ),
+                          );
+                          return Row(
+                            children: [
+                              SizedBox(
+                                width: boardSide,
+                                child: Align(
+                                  alignment: Alignment.topLeft,
+                                  child: board,
+                                ),
+                              ),
+                              Expanded(
+                                // Tight height (like the narrow branch's
+                                // Expanded panel): the landscape grid's
+                                // pinned split measures the real slot.
+                                child: SizedBox(
+                                  height: double.infinity,
+                                  child: panel,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    _toolbarStrip(l10n, state),
+                  ],
+                );
+              }
+              return Column(
                 children: [
+                  // Issue 95: the board takes its maximum square first — the
+                  // leftover between the app bar and the toolbar minus the
+                  // panel's minimum, capped at the full-width square — and the
+                  // suspect panel takes what remains, filling all space under
+                  // the board (UX-9) with no dead band and no vertical gap to
+                  // the board (UX-6): the slot never exceeds the square it
+                  // holds, and the board's own 8px bottom padding rides the
+                  // seam. When the leftover is tighter than the panel's
+                  // minimum, the board shrinks to fit (overflow is never
+                  // allowed). The outer Column lays out the non-flex toolbar
+                  // before the flex children, so the inner LayoutBuilder
+                  // measures the exact leftover above the toolbar with no
+                  // height estimates — correct at any text scale.
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, slot) {
-                        // Issue 103: the board's square footprint pins to
-                        // the slot's TOP-LEFT edge (issue 109 switched the
-                        // vertical pin from bottom to top: when the slot is
-                        // taller than the square — SE landscape ≈319 vs 295
-                        // — the bottom pin left a dead band ABOVE the map)
-                        // and the suspects panel takes the remaining width
-                        // up to its minimum, header-less. The 8px padding
-                        // stays the seams — no dead band.
-                        final boardSide = math.max(
+                        final slotHeight = math.max(
                           0.0,
                           math.min(
-                            slot.maxHeight,
-                            slot.maxWidth - _panelMinWidth,
+                            slot.maxWidth,
+                            slot.maxHeight - _panelMinHeight,
                           ),
                         );
-                        return Row(
+                        return Column(
                           children: [
                             SizedBox(
-                              width: boardSide,
+                              height: slotHeight,
                               child: Align(
-                                alignment: Alignment.topLeft,
+                                alignment: Alignment.bottomCenter,
                                 child: board,
                               ),
                             ),
-                            Expanded(
-                              // Tight height (like the narrow branch's
-                              // Expanded panel): the landscape grid's
-                              // pinned split measures the real slot.
-                              child: SizedBox(
-                                height: double.infinity,
-                                child: panel,
-                              ),
-                            ),
+                            Expanded(child: panel),
                           ],
                         );
                       },
                     ),
                   ),
-                  _toolbarStrip(l10n, state),
+                  _toolbar(l10n, state),
                 ],
               );
-            }
-            return Column(
-              children: [
-                // Issue 95: the board takes its maximum square first — the
-                // leftover between the app bar and the toolbar minus the
-                // panel's minimum, capped at the full-width square — and the
-                // suspect panel takes what remains, filling all space under
-                // the board (UX-9) with no dead band and no vertical gap to
-                // the board (UX-6): the slot never exceeds the square it
-                // holds, and the board's own 8px bottom padding rides the
-                // seam. When the leftover is tighter than the panel's
-                // minimum, the board shrinks to fit (overflow is never
-                // allowed). The outer Column lays out the non-flex toolbar
-                // before the flex children, so the inner LayoutBuilder
-                // measures the exact leftover above the toolbar with no
-                // height estimates — correct at any text scale.
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, slot) {
-                      final slotHeight = math.max(
-                        0.0,
-                        math.min(
-                          slot.maxWidth,
-                          slot.maxHeight - _panelMinHeight,
-                        ),
-                      );
-                      return Column(
-                        children: [
-                          SizedBox(
-                            height: slotHeight,
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              child: board,
-                            ),
-                          ),
-                          Expanded(child: panel),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                _toolbar(l10n, state),
-              ],
-            );
-          },
+            },
+          ),
         ),
       ),
     );
