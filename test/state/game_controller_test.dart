@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:murdoku/domain/deducer.dart' show deductionChainOrder;
 import 'package:murdoku/domain/game_logic.dart' show Tool, boardSolved;
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
@@ -390,20 +391,22 @@ void main() {
       addTearDown(container.dispose);
       final notifier = container.read(gameControllerProvider.notifier);
       startWithNotes(container);
+      final chain = deductionChainOrder(fixedCase)!;
+      final first = chain.first;
       final cell = noteCells(fixedCase)[0];
 
-      // The first hintable guest is s0 (nothing placed yet); s0 is marked
-      // elsewhere and s1 is marked on s0's solution cell.
-      notifier.selectSuspect('s0');
+      // The chain's first guest is the hintable one (nothing placed yet);
+      // it is marked elsewhere and chain[1] is marked on its solution cell.
+      notifier.selectSuspect(first);
       notifier.tapCell(cell);
-      notifier.selectSuspect('s1');
-      notifier.tapCell(fixedCase.solution['s0']!);
+      notifier.selectSuspect(chain[1]);
+      notifier.tapCell(fixedCase.solution[first]!);
 
       notifier.hintPlacement();
 
       final state = container.read(gameControllerProvider)!;
-      expect(state.placed['s0'], fixedCase.solution['s0']);
-      expect(state.notes.containsKey('s0'), isFalse);
+      expect(state.placed[first], fixedCase.solution[first]);
+      expect(state.notes.containsKey(first), isFalse);
       expect(state.notes, isEmpty, reason: 'the taken cell mark went too');
     });
 
@@ -580,6 +583,167 @@ void main() {
       expect(state.placed['s1'], fixedCase.solution['s0']);
     },
   );
+
+  test(
+    'hintPlacement reveals the deduction chain in order (issue #133)',
+    () async {
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(gameControllerProvider.notifier);
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      final chain = deductionChainOrder(fixedCase)!;
+
+      notifier.hintPlacement();
+      var state = container.read(gameControllerProvider)!;
+      expect(state.placed[chain[0]], fixedCase.solution[chain[0]]);
+      expect(state.lockedSuspects, {chain[0]});
+      expect(state.hintsUsed, 1);
+
+      notifier.hintPlacement();
+      state = container.read(gameControllerProvider)!;
+      expect(state.placed[chain[1]], fixedCase.solution[chain[1]]);
+      expect(state.hintsUsed, 2);
+    },
+  );
+
+  test('with the chain head discovered, the hint reveals the next chain '
+      'guest (issue #133)', () async {
+    final container = await makeContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(gameControllerProvider.notifier);
+    notifier.startNewCase(Difficulty.easy, seed: 3);
+    final chain = deductionChainOrder(fixedCase)!;
+
+    notifier.selectSuspect(chain[0]);
+    notifier.tapCell(fixedCase.solution[chain[0]]!);
+    notifier.hintPlacement();
+
+    final state = container.read(gameControllerProvider)!;
+    expect(state.placed[chain[1]], fixedCase.solution[chain[1]]);
+    expect(state.placed[chain[0]], fixedCase.solution[chain[0]]);
+    expect(state.hintsUsed, 1);
+  });
+
+  test('with only the second chain guest discovered, the hints reveal '
+      'chain[0] then chain[2] (issue #133)', () async {
+    final container = await makeContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(gameControllerProvider.notifier);
+    notifier.startNewCase(Difficulty.easy, seed: 3);
+    final chain = deductionChainOrder(fixedCase)!;
+
+    notifier.selectSuspect(chain[1]);
+    notifier.tapCell(fixedCase.solution[chain[1]]!);
+
+    notifier.hintPlacement();
+    var state = container.read(gameControllerProvider)!;
+    expect(state.placed[chain[0]], fixedCase.solution[chain[0]]);
+    expect(state.hintsUsed, 1);
+
+    notifier.hintPlacement();
+    state = container.read(gameControllerProvider)!;
+    expect(state.placed[chain[2]], fixedCase.solution[chain[2]]);
+    expect(state.hintsUsed, 2);
+  });
+
+  test(
+    'a chain guest on a wrong cell is skipped, never moved (issue #133)',
+    () async {
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(gameControllerProvider.notifier);
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      final chain = deductionChainOrder(fixedCase)!;
+      final wrong = noteCells(fixedCase).first;
+
+      notifier.selectSuspect(chain[0]);
+      notifier.tapCell(wrong);
+      notifier.hintPlacement();
+
+      final state = container.read(gameControllerProvider)!;
+      expect(state.placed[chain[1]], fixedCase.solution[chain[1]]);
+      expect(state.placed[chain[0]], wrong, reason: 'the hint never moves');
+    },
+  );
+
+  test(
+    'a chain guest whose true cell is taken is skipped (issue #133)',
+    () async {
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(gameControllerProvider.notifier);
+      notifier.startNewCase(Difficulty.easy, seed: 3);
+      final chain = deductionChainOrder(fixedCase)!;
+
+      // chain[1] squats chain[0]'s solution cell.
+      notifier.selectSuspect(chain[1]);
+      notifier.tapCell(fixedCase.solution[chain[0]]!);
+      notifier.hintPlacement();
+
+      final state = container.read(gameControllerProvider)!;
+      expect(state.placed[chain[0]], isNull, reason: 'skipped');
+      expect(state.placed[chain[2]], fixedCase.solution[chain[2]]);
+      expect(state.placed[chain[1]], fixedCase.solution[chain[0]]);
+      final positions = state.placed.values.toSet();
+      expect(positions.length, state.placed.length, reason: 'no shared cell');
+    },
+  );
+
+  test('no chain guest qualifies: the hint does nothing and uses no hint '
+      '(issue #133)', () async {
+    final container = await makeContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(gameControllerProvider.notifier);
+    notifier.startNewCase(Difficulty.easy, seed: 3);
+    final chain = deductionChainOrder(fixedCase)!;
+
+    // A full wrong permutation: chain[i] sits on chain[(i+1) mod 5]'s
+    // cell, so every guest is on the board and nothing qualifies.
+    for (var i = 0; i < chain.length; i++) {
+      notifier.selectSuspect(chain[i]);
+      notifier.tapCell(fixedCase.solution[chain[(i + 1) % chain.length]]!);
+    }
+    final before = container.read(gameControllerProvider)!;
+
+    notifier.hintPlacement();
+
+    final state = container.read(gameControllerProvider)!;
+    expect(state.hintsUsed, 0);
+    expect(state.placed, before.placed);
+  });
+
+  test('a case with no chain still hints in case order via resume '
+      '(issue #133)', () async {
+    final container = await makeContainer();
+    addTearDown(container.dispose);
+    final repo = container.read(prefsRepositoryProvider);
+
+    // legacyStandardCase has no computable chain (its clue set does not
+    // chain-solve), loaded the same way the legacy-save test loads it.
+    await repo.saveActiveGame(
+      SavedGame(
+        caseData: legacyStandardCase,
+        isDaily: false,
+        dailyDate: '',
+        board: BoardSnapshot(
+          placed: {},
+          xMarks: {},
+          elapsed: const Duration(seconds: 5),
+          hintsUsed: 0,
+          wrongAccusations: 0,
+        ),
+      ),
+    );
+
+    final notifier = container.read(gameControllerProvider.notifier);
+    notifier.resume(repo.loadActiveGame()!);
+    notifier.hintPlacement();
+
+    final state = container.read(gameControllerProvider)!;
+    expect(state.placed['s0'], legacyStandardCase.solution['s0']);
+    expect(state.lockedSuspects, {'s0'});
+    expect(state.hintsUsed, 1);
+  });
 
   test('daily: same UTC date yields the identical case', () async {
     final container = await makeContainer();

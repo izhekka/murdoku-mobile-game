@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:murdoku/domain/deducer.dart' show deductionChainOrder;
 import 'package:murdoku/domain/game_logic.dart' show Tool, canPlace;
 import 'package:murdoku/domain/generator/case_factory.dart';
 import 'package:murdoku/domain/models.dart';
@@ -376,9 +377,13 @@ class GameNotifier extends Notifier<GameState?> {
   }
 
   /// Only guests whose solution cell is free (never evict a wrongly placed
-  /// guest — that would double-occupy a cell and corrupt the board).
+  /// guest — that would double-occupy a cell and corrupt the board). Walks
+  /// the deduction chain (issue #133) so each hint is the next guest the
+  /// clue cards force; case order when no chain is computable.
   String? _firstHintableId() {
-    for (final id in _case.suspects.map((x) => x.id)) {
+    final order =
+        deductionChainOrder(_case) ?? _case.suspects.map((x) => x.id).toList();
+    for (final id in order) {
       final pos = _case.solution[id]!;
       if (!_placed.containsKey(id) && !_placed.values.contains(pos)) {
         return id;

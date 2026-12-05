@@ -3,6 +3,8 @@ import 'package:murdoku/domain/deducer.dart';
 import 'package:murdoku/domain/models.dart';
 import 'package:murdoku/domain/solver.dart';
 
+import '../support/generated_case.dart';
+
 /// Unit tests for the deduction engine (issue #106).
 ///
 /// Fixed 3×3 fixture: rooms r0 = {(0,0),(0,1),(1,0)}, r1 = {(0,2),(1,1),
@@ -1174,6 +1176,106 @@ void main() {
       };
       expect(solve(base), expected);
       expect(solve([...base, topped]), expected);
+    });
+  });
+
+  group('deductionChainOrder (issue 133)', () {
+    /// A minimal valid 3×3 case on the shared fixture rooms; the clues and
+    /// the victim vary per test.
+    CaseData handCase({
+      required List<Clue> clues,
+      List<ObjectDef> objects = const [],
+      Pos? victimPos,
+    }) => CaseData(
+      seed: 1,
+      difficulty: Difficulty.easy,
+      rooms: rooms,
+      objects: objects,
+      suspects: const [
+        Suspect(id: 's0', name: 'G0'),
+        Suspect(id: 's1', name: 'G1'),
+        Suspect(id: 's2', name: 'G2'),
+      ],
+      victimPos: victimPos ?? p(2, 2),
+      murdererId: 's0',
+      clues: clues,
+      solution: {'s0': p(0, 0), 's1': p(1, 1), 's2': p(2, 0)},
+    );
+
+    List<DeduceStep> directTrace(CaseData c) => Deducer(
+      gridSize: c.gridSize,
+      rooms: c.rooms,
+      clues: c.clues,
+      suspectIds: [for (final s in c.suspects) s.id],
+      victimPos: c.victimPos,
+      objects: c.objects,
+      tier: deduceTierFor(c.difficulty),
+    ).solve()!;
+
+    test('generated cases of every difficulty: full coverage, solve() '
+        'order, solution cells, deterministic', () {
+      for (final difficulty in Difficulty.values) {
+        final c = generatedCase(difficulty, 1);
+        final chain = deductionChainOrder(c);
+        expect(chain, isNotNull);
+        final ids = [for (final s in c.suspects) s.id];
+        final trace = directTrace(c);
+        expect(chain!.length, ids.length, reason: '$difficulty');
+        expect(
+          chain.toSet(),
+          ids.toSet(),
+          reason: '$difficulty covers every guest exactly once',
+        );
+        expect(chain, [
+          for (final step in trace) step.guestId,
+        ], reason: '$difficulty in solve() order');
+        expect(
+          [for (final id in chain) c.solution[id]!],
+          [for (final step in trace) step.cell],
+          reason: '$difficulty step cells equal the solution cells',
+        );
+        expect(
+          deductionChainOrder(c),
+          chain,
+          reason: '$difficulty deterministic',
+        );
+      }
+    });
+
+    test('a case with an empty clue list has no chain (null)', () {
+      expect(deductionChainOrder(handCase(clues: const [])), isNull);
+    });
+
+    test('a case the engine rejects returns null instead of throwing', () {
+      // Negated SoleNearObject: the solve()-time ArgumentError (line 665).
+      final negated = handCase(
+        clues: [SoleNearObject(suspectId: 's0', objectId: 'o0', negated: true)],
+        objects: [ObjectDef(id: 'o0', kind: ObjectKind.piano, pos: p(0, 0))],
+      );
+      expect(deductionChainOrder(negated), isNull);
+
+      // A victim standing in no room: the construction-time ArgumentError
+      // (line 183). Room r2 leaves (2,2) uncovered.
+      final noRoom = CaseData(
+        seed: 1,
+        difficulty: Difficulty.easy,
+        rooms: [
+          RoomDef(id: 'r0', name: 'R0', cells: [p(0, 0), p(0, 1), p(1, 0)]),
+          RoomDef(id: 'r1', name: 'R1', cells: [p(0, 2), p(1, 1), p(1, 2)]),
+          RoomDef(id: 'r2', name: 'R2', cells: [p(2, 0), p(2, 1)]),
+        ],
+        objects: const [],
+        suspects: const [
+          Suspect(id: 's0', name: 'G0'),
+          Suspect(id: 's1', name: 'G1'),
+          Suspect(id: 's2', name: 'G2'),
+        ],
+        victimPos: p(2, 2),
+        murdererId: 's0',
+        clues: const [],
+        solution: {'s0': p(0, 0), 's1': p(1, 1), 's2': p(2, 0)},
+      );
+      expect(deductionChainOrder(noRoom), isNull);
     });
   });
 }

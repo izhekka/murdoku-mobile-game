@@ -24,10 +24,10 @@
 /// Every step is a sound elimination (only entailed conclusions), so a full
 /// trace implies a unique solution (`countSolutions == 1`). The engine is
 /// deterministic: same input → same trace (fixed iteration order, no rng).
-/// The trace is the written solution-hint algorithm; it is a
-/// test/measurement artifact and is NOT stored in `CaseData`. Imports only
-/// `models.dart`, so it stays testable in isolation and issue #98 can build
-/// on it.
+/// The trace is the written solution-hint algorithm; it drives the position
+/// hint's order (issue #133) and is still NOT stored in `CaseData` — it is
+/// recomputed where needed. Imports only `models.dart`, so it stays
+/// testable in isolation and issue #98 can build on it.
 library;
 
 import 'package:murdoku/domain/models.dart';
@@ -47,6 +47,36 @@ enum DeduceTier {
 /// standard and hard may use uniqueness probes.
 DeduceTier deduceTierFor(Difficulty difficulty) =>
     difficulty == Difficulty.easy ? DeduceTier.singles : DeduceTier.probes;
+
+/// The case's deduction-chain guest order — the position hint's walk order
+/// (issue #133): the guest ids of [Deducer] `solve()`'s placement trace,
+/// built exactly the way the generator's `_chainSolvable` gate does.
+/// Null when the case has no computable chain (`solve()` stalls or the
+/// engine rejects the input — a hint must never crash the game, including
+/// on saves written by older app versions). The engine is deterministic,
+/// so the order is stable; it is computed at hint time, never stored.
+List<String>? deductionChainOrder(CaseData caseData) {
+  try {
+    final trace = Deducer(
+      gridSize: caseData.gridSize,
+      rooms: caseData.rooms,
+      clues: caseData.clues,
+      suspectIds: [for (final s in caseData.suspects) s.id],
+      victimPos: caseData.victimPos,
+      objects: caseData.objects,
+      tier: deduceTierFor(caseData.difficulty),
+    ).solve();
+    return trace?.map((step) => step.guestId).toList();
+  } on ArgumentError {
+    // The documented rejections: a victim in no room, a negated
+    // soleNearObject.
+    return null;
+  } on StateError {
+    // An uncovered grid cell trips a firstWhere inside the environment
+    // build, before the ArgumentError victim check runs.
+    return null;
+  }
+}
 
 /// Which rule placed a guest — the trace step's "because".
 enum DeduceRule {
