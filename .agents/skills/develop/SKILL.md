@@ -129,6 +129,11 @@ schema's single source of truth; parse it, do not restate it.
   yourself with `gh issue close <n>` if it did not.
 - `already_done` — close the issue with a one-line comment; re-land
   nothing.
+- Stage-1 stop (two-stage visual gate, issue #140): when a report signals
+  the stage-1 stop (evidence-only, owner approval pending), re-run
+  `tool/stage1_gate.sh <folder>` on the named captures folder BEFORE
+  surfacing to the owner. On gate failure, bounce to the executor
+  (SendMessage) to fix the artifacts instead of showing the owner.
 - `blocked` / `failed` — stop the run and surface the JSON report
   verbatim. Do not push, do not file gaps from this report.
 

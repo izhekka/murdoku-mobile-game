@@ -66,6 +66,26 @@ its default.
    analyze` 0 issues, `flutter test` all pass). The orchestrator's
    pre-push `make quality` is the final backstop. Then commit on the
    branch per the git workflow.
+
+Stage-1 visual evidence (two-stage visual gates): when an issue stops at
+stage 1 (evidence-only, owner approval pending), the captures are the
+product the owner reviews — keep them durable:
+
+- Write captures to
+  `docs/superpowers/plans/stage1-captures-<YYYY-MM-DD>-issue-<n>/`.
+  Verify the folder is gitignored (`git check-ignore`) BEFORE writing;
+  never inside the scratch dir, /tmp, or any cleaner-owned path.
+- Build per-scenario contact sheets `sheet-<scenario>.png`
+  (before | after-mock side by side) plus `sheet-all.png`, with the
+  repo-standard Pillow (`python3 -I`). Name captures
+  `<skin>-<scenario>-before.png` / `-after-mock.png`.
+- Anything not produced by real app code is labeled AFTER-MOCK in the
+  filename AND the sheet caption — never mixed silently with real renders.
+- Run `tool/stage1_gate.sh <folder>` BEFORE writing the stage-1 report.
+  A failed gate means fix the artifacts — no report until it passes.
+- The stage-1 issue comment stays text-only and names the stable folder
+  (relative), never absolute paths.
+
 6. Review round between the gates and the squash. Run it when the last
    task's gates have passed and all work is committed on the branch
    (pre-squash).
